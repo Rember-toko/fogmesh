@@ -1,0 +1,17 @@
+{
+  "name": "fogmesh",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "infra",
+    "web"
+  ],
+  "scripts": {
+    "test": "npm run test -w backend",
+    "build:web": "npm run build -w web",
+    "deploy": "npm run build:web && npm run deploy -w infra"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.24.0"
+  }
+}
