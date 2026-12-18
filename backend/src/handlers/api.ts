@@ -1,0 +1,227 @@
+// HTTP API (API Gateway v2, payload 2.0) — single Lambda with a tiny router. All routes live under /api.
+import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
+import { randomUUID } from "node:crypto";
+import { Logger } from "@aws-lambda-powertools/logger";
+import { Metrics, MetricUnit } from "@aws-lambda-powertools/metrics";
+import { SQSClient, SendMessageBatchCommand, GetQueueAttributesCommand } from "@aws-sdk/client-sqs";
+import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
+import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
+import { Observation, ObsKind } from "../model.js";
+import { ROUTES, cellOf, scoreRoutes, Profile, PROFILES } from "../corridor.js";
+import { warningsAhead, LOOKAHEAD_KM } from "../warnings.js";
+import { fuseAll, parseSources, toWire } from "../hazards.js";
+import { DEFAULT_PARAMS } from "../sim.js";
+import * as store from "../store.js";
+
+const logger = new Logger({ serviceName: "fogmesh-api" });
+const metrics = new Metrics({ namespace: "FogMesh", serviceName: "api" });
+const sqs = new SQSClient({});
+const sfn = new SFNClient({});
+const lambda = new LambdaClient({});
+
+const QUEUE_URL = process.env.QUEUE_URL!;
+const STATE_MACHINE_ARN = process.env.STATE_MACHINE_ARN!;
+const DEMO_FUNCTION = process.env.DEMO_FUNCTION!;
+
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+
+const json = (status: number, body: unknown, cacheSec = 0): APIGatewayProxyResultV2 => ({
+  statusCode: status,
+  headers: { "content-type": "application/json", "cache-control": cacheSec ? `public, max-age=${cacheSec}` : "no-store" },
+  body: JSON.stringify(body),
+});
+
+const KINDS: ObsKind[] = ["tap_fog", "tap_smog", "tap_clear", "camera", "sim_probe"];
+const num = (v: unknown, lo: number, hi: number, name: string) => {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < lo || v > hi) throw new HttpError(400, `${name} must be a number in [${lo}, ${hi}]`);
+  return v;
+};
+const id = (v: unknown, name: string) => {
+  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{3,64}$/.test(v)) throw new HttpError(400, `${name} must match [A-Za-z0-9_-]{3,64}`);
+  return v;
+};
+
+function parseBody(e: APIGatewayProxyEventV2): any {
+  if (!e.body) return {};
+  try {
+    return JSON.parse(e.isBase64Encoded ? Buffer.from(e.body, "base64").toString() : e.body);
+  } catch {
+    throw new HttpError(400, "body must be JSON");
+  }
+}
+
+function toObservation(raw: any, receivedAt: number): Observation {
+  const source = raw.source === "sim" ? "sim" : "real";
+  const kind = raw.kind as ObsKind;
+  if (!KINDS.includes(kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(", ")}`);
+  if (kind === "sim_probe" && source !== "sim") throw new HttpError(400, "sim_probe is only valid for source=sim");
+  const lat = num(raw.lat, 5, 40, "lat"), lng = num(raw.lng, 65, 100, "lng");
+  const ts = raw.ts == null ? receivedAt : num(raw.ts, receivedAt - 3600_000, receivedAt + 60_000, "ts");
+  const o: Observation = {
+    id: randomUUID(), source, kind, lat: +lat.toFixed(4), lng: +lng.toFixed(4), cell: cellOf(lat, lng), ts, receivedAt,
+    vehicleId: id(raw.vehicleId, "vehicleId"), night: !!raw.night,
+  };
+  if (kind === "camera" || kind === "sim_probe") o.visibilityIdx = num(raw.visibilityIdx, 0, 1, "visibilityIdx");
+  return o;
+}
+
+async function loadFused(q: Record<string, string | undefined> | undefined) {
+  const [ev, env] = await Promise.all([store.allEvidence(), store.allEnv()]);
+  return fuseAll(ev, env, Date.now(), parseSources(q));
+}
+
+type Handler = (e: APIGatewayProxyEventV2, p: Record<string, string>) => Promise<APIGatewayProxyResultV2>;
+
+const routes: [string, RegExp, Handler][] = [
+  ["GET", /^\/api\/health$/, async () => {
+    const [feed, q] = await Promise.all([
+      store.getFeedStatus(),
+      sqs.send(new GetQueueAttributesCommand({ QueueUrl: QUEUE_URL, AttributeNames: ["ApproximateNumberOfMessages", "ApproximateNumberOfMessagesNotVisible"] })),
+    ]);
+    return json(200, {
+      ok: true, now: Date.now(), region: process.env.AWS_REGION,
+      feed: feed ? { ok: feed.ok, lastOk: feed.lastOk, lastError: feed.lastError, points: feed.points } : null,
+      queue: { visible: +(q.Attributes?.ApproximateNumberOfMessages ?? 0), inFlight: +(q.Attributes?.ApproximateNumberOfMessagesNotVisible ?? 0) },
+    });
+  }],
+
+  ["GET", /^\/api\/hazards$/, async (e) => {
+    const fused = await loadFused(e.queryStringParameters);
+    const env = await store.allEnv();
+    const cells = [...fused.values()].filter((f) => f.hazardType !== "unknown").map(toWire);
+    return json(200, {
+      now: Date.now(), mode: "live",
+      fields: ["cell", "severity", "confidence", "type", "visibilityIdx", "pm25", "sourceMask", "envStale"],
+      types: ["unknown", "clear", "haze", "fog", "smog", "mixed"],
+      cells,
+      env: [...env.values()].map((r) => ({ sp: r.sp, pm25: r.pm25, rh: r.rh, visM: r.visM, tempC: r.tempC, t: r.t, stale: !!r.stale })),
+    }, 2);
+  }],
+
+  ["POST", /^\/api\/observations$/, async (e) => {
+    const body = parseBody(e);
+    const list = Array.isArray(body.observations) ? body.observations : [body];
+    if (!list.length || list.length > 50) throw new HttpError(400, "send 1-50 observations");
+    const receivedAt = Date.now();
+    const obs = list.map((o: any) => toObservation(o, receivedAt));
+    for (let i = 0; i < obs.length; i += 10) {
+      const r = await sqs.send(new SendMessageBatchCommand({
+        QueueUrl: QUEUE_URL,
+        Entries: obs.slice(i, i + 10).map((o: Observation) => ({ Id: o.id, MessageBody: JSON.stringify(o) })),
+      }));
+      if (r.Failed?.length) throw new HttpError(503, "queue rejected some observations, retry");
+    }
+    const last = obs[obs.length - 1];
+    if (last.source === "real") await store.putVehicle({ vehicleId: last.vehicleId, lat: last.lat, lng: last.lng, source: last.source });
+    metrics.addMetric("ObservationsAccepted", MetricUnit.Count, obs.length);
+    return json(202, { accepted: obs.length, ids: obs.map((o: Observation) => o.id), cells: obs.map((o: Observation) => o.cell) });
+  }],
+
+  ["POST", /^\/api\/position$/, async (e) => {
+    const b = parseBody(e);
+    const vehicleId = id(b.vehicleId, "vehicleId");
+    const lat = num(b.lat, 5, 40, "lat"), lng = num(b.lng, 65, 100, "lng");
+    const route = ROUTES.find((r) => r.id === b.routeId) ?? ROUTES[0];
+    const source = b.source === "sim" ? "sim" : "real";
+    const [, env] = await Promise.all([
+      store.putVehicle({ vehicleId, lat: +lat.toFixed(4), lng: +lng.toFixed(4), source, routeId: route.id, speedKmh: typeof b.speedKmh === "number" ? b.speedKmh : undefined }),
+      store.allEnv(),
+    ]);
+    // Only the cells ahead are needed: batch-get them instead of loading the whole corridor
+    const ahead = route.cells.map((c) => c.cell);
+    const ev = await store.batchEvidence(ahead);
+    const fused = fuseAll(ev, env, Date.now(), parseSources(undefined));
+    const res = warningsAhead(route, lat, lng, (c) => fused.get(c));
+    for (const w of res.warnings) await store.putWarning(vehicleId, { hazardType: w.hazardType, level: w.level, distanceKm: w.distanceKm, cell: w.cell, routeId: route.id, source });
+    metrics.addMetric("WarningsIssued", MetricUnit.Count, res.warnings.length);
+    return json(200, { routeId: route.id, kmAlongRoute: +res.position.km.toFixed(2), offRouteKm: +res.position.offRouteKm.toFixed(2), lookaheadKm: LOOKAHEAD_KM, warnings: res.warnings });
+  }],
+
+  ["GET", /^\/api\/routes$/, async (e) => {
+    const profile = (e.queryStringParameters?.profile === "health" ? "health" : "safety") as Profile;
+    const fused = await loadFused(undefined);
+    const ranked = scoreRoutes((c) => fused.get(c), profile);
+    return json(200, {
+      profile, profileLabel: PROFILES[profile].label, weights: PROFILES[profile],
+      note: "cost = travel_min + l1 * visibility_risk_km + l2 * exposure_index. Exposure index is relative, not a health outcome.",
+      recommended: ranked[0].id, routes: ranked,
+    }, 5);
+  }],
+
+  ["GET", /^\/api\/vehicles$/, async () => {
+    const v = await store.vehicles();
+    return json(200, { vehicles: v.map((x) => ({ id: x.sk, lat: x.lat, lng: x.lng, source: x.source, t: x.t, routeId: x.routeId })) }, 2);
+  }],
+
+  ["GET", /^\/api\/feed$/, async () => {
+    const [warnings, log] = await Promise.all([store.recent("WARN", 30), store.recent("LOG", 40)]);
+    return json(200, {
+      warnings: warnings.map((w) => ({ vehicleId: w.vehicleId, hazardType: w.hazardType, level: w.level, distanceKm: w.distanceKm, source: w.source, t: w.t })),
+      observations: log.map((o) => ({ id: o.id, source: o.source, kind: o.kind, cell: o.cell, t: o.t, visibilityIdx: o.visibilityIdx })),
+    }, 2);
+  }],
+
+  ["POST", /^\/api\/scenarios$/, async (e) => {
+    const b = parseBody(e);
+    const seeds = Math.round(num(b.seeds ?? 20, 1, 50, "seeds"));
+    const fleets: number[] = Array.isArray(b.fleets) && b.fleets.length ? b.fleets.map((v: unknown) => Math.round(num(v, 1, 200, "fleets[]"))) : [10, 20, 40, 80];
+    if (seeds * fleets.length > 250) throw new HttpError(400, "seeds x fleets must be <= 250");
+    const base = {
+      durationMin: Math.round(num(b.durationMin ?? DEFAULT_PARAMS.durationMin, 30, 240, "durationMin")),
+      fogBanks: Math.round(num(b.fogBanks ?? DEFAULT_PARAMS.fogBanks, 0, 8, "fogBanks")),
+      smogBase: num(b.smogBase ?? DEFAULT_PARAMS.smogBase, 0, 400, "smogBase"),
+      reportRate: num(b.reportRate ?? DEFAULT_PARAMS.reportRate, 0.05, 1, "reportRate"),
+    };
+    const scenarioId = `scn-${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}-${randomUUID().slice(0, 6)}`;
+    const replayFleet = fleets.includes(40) ? 40 : fleets[Math.floor(fleets.length / 2)];
+    const items = fleets.flatMap((vehicles) => Array.from({ length: seeds }, (_, s) => ({
+      scenarioId, record: s === 0 && vehicles === replayFleet, params: { ...base, seed: s + 1, vehicles },
+    })));
+    const exec = await sfn.send(new StartExecutionCommand({ stateMachineArn: STATE_MACHINE_ARN, name: scenarioId, input: JSON.stringify({ scenarioId, items }) }));
+    await store.putScenario({ id: scenarioId, status: "RUNNING", createdAt: Date.now(), params: { ...base, seeds, fleets }, runs: items.length, executionArn: exec.executionArn });
+    return json(202, { id: scenarioId, runs: items.length, status: "RUNNING" });
+  }],
+
+  ["GET", /^\/api\/scenarios$/, async () => {
+    const list = await store.listScenarios();
+    return json(200, { scenarios: list.map(({ pk, sk, ttl, executionArn, ...rest }) => rest) });
+  }],
+
+  ["GET", /^\/api\/scenarios\/(?<id>[A-Za-z0-9-]+)$/, async (_e, p) => {
+    const s = await store.getScenario(p.id);
+    if (!s) throw new HttpError(404, "no such scenario");
+    const { pk, sk, ttl, executionArn, ...rest } = s;
+    return json(200, { ...rest, summaryUrl: s.status === "SUCCEEDED" ? `/results/${p.id}/summary.json` : null, replayUrl: s.status === "SUCCEEDED" ? `/results/${p.id}/replay.json` : null });
+  }],
+
+  ["POST", /^\/api\/demo\/start$/, async (e) => {
+    const b = parseBody(e);
+    const seed = Math.round(num(b.seed ?? 7, 1, 9999, "seed"));
+    await lambda.send(new InvokeCommand({ FunctionName: DEMO_FUNCTION, InvocationType: "Event", Payload: Buffer.from(JSON.stringify({ seed })) }));
+    return json(202, { started: true, seed, durationSec: 150, note: "Simulated vehicles (source=sim) drive into a synthetic fog bank through the live pipeline." });
+  }],
+
+  ["POST", /^\/api\/demo\/reset$/, async () => {
+    const n = await store.deleteSimEvidence();
+    return json(200, { clearedCells: n });
+  }],
+];
+
+export const handler = async (e: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
+  const method = e.requestContext.http.method;
+  const path = e.rawPath.replace(/\/+$/, "");
+  try {
+    for (const [m, re, h] of routes) {
+      if (m !== method) continue;
+      const match = re.exec(path);
+      if (match) return await h(e, (match.groups ?? {}) as Record<string, string>);
+    }
+    return json(404, { error: `no route for ${method} ${path}` });
+  } catch (err) {
+    if (err instanceof HttpError) return json(err.status, { error: err.message });
+    logger.error("unhandled", { err: String(err), stack: (err as Error).stack, path });
+    return json(500, { error: "internal error" });
+  } finally {
+    metrics.publishStoredMetrics();
+  }
+};
