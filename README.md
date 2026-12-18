@@ -164,4 +164,6 @@ web/                      React + MapLibre + deck.gl PWA
 scripts/                  data prep, precompute, deploy, load test
 ```
 
+Submission material: [writeup](docs/submission/writeup.md), [video script](docs/submission/video-script.md), [checklist](docs/submission/checklist.md).
+
 See [CREDITS.md](CREDITS.md) for third-party data, libraries and the AI tools used. Licence: [MIT](LICENSE).
