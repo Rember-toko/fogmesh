@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { MapView } from "../components/MapView";
 import { hazardLayer, routesLayer, samplePointsLayer, vehiclesLayer, ColorMode } from "../components/layers";
-import { ModeBanner, SourceTag, Spinner, Empty, ErrorBox, Stat } from "../components/ui";
+import { SourceTag, Spinner, Empty, ErrorBox, Stat, Segmented } from "../components/ui";
+import { Icon } from "../components/Icon";
 import { api, post, latencies, p50 } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { decodeCells, HazardCell, TYPE_LABEL, severityLevel, fmtAgo, TYPE_COLORS, severityColor } from "../lib/data";
@@ -76,98 +77,111 @@ export default function Ops() {
 
   return (
     <div className="ops">
-      <ModeBanner mode="live" />
-      <div className="ops-body">
-        <div className="ops-map">
-          <MapView layers={layers} getTooltip={tooltip} />
-          <div className="map-tools">
-            <div className="chips" role="group" aria-label="Data sources">
-              {(["real", "sim", "env"] as Src[]).map((s) => (
-                <button key={s} className={`chip chip-${s} ${src[s] ? "on" : ""}`} aria-pressed={src[s]} onClick={() => setSrc({ ...src, [s]: !src[s] })}>
-                  {s === "real" ? "Real reports" : s === "sim" ? "Simulated" : "Env feeds"}
-                </button>
-              ))}
-            </div>
-            <div className="seg" role="group" aria-label="Colour by">
-              <button className={mode === "severity" ? "on" : ""} onClick={() => setMode("severity")}>Severity</button>
-              <button className={mode === "type" ? "on" : ""} onClick={() => setMode("type")}>Hazard type</button>
-            </div>
+      <div className="ops-map">
+        <MapView layers={layers} getTooltip={tooltip} />
+        <div className="map-tools">
+          <div className="chips glass" role="group" aria-label="Data sources">
+            {(["real", "sim", "env"] as Src[]).map((s) => (
+              <button key={s} className={`chip chip-${s} ${src[s] ? "on" : ""}`} aria-pressed={src[s]} onClick={() => setSrc({ ...src, [s]: !src[s] })}>
+                {s === "real" ? "Real" : s === "sim" ? "Simulated" : "Env feeds"}
+              </button>
+            ))}
           </div>
-          <Legend mode={mode} />
-          {hazards.loading && !hazards.data && <div className="map-overlay"><Spinner label="Loading hazard map…" /></div>}
-          {hazards.error && <div className="map-error"><ErrorBox error={`Hazard map: ${hazards.error} (showing last good data)`} onRetry={hazards.refresh} /></div>}
+          <div className="seg-float glass">
+            <Segmented label="Colour by" value={mode} onChange={setMode}
+              options={[{ value: "severity", label: "Severity" }, { value: "type", label: "Hazard type" }]} />
+          </div>
         </div>
-
-        <aside className="ops-side">
-          <section className="card">
-            <h2>Corridor now</h2>
-            <div className="stats">
-              <Stat label="Fog cells" value={(counts.fog ?? 0) + (counts.mixed ?? 0)} sub="incl. fog + smog" tone={(counts.fog ?? 0) + (counts.mixed ?? 0) > 0 ? "warn" : undefined} />
-              <Stat label="Smog cells" value={counts.smog ?? 0} sub="PM2.5 ≥ 121 (model)" tone={(counts.smog ?? 0) > 0 ? "warn" : undefined} />
-              <Stat label="Vehicles" value={vs.length} sub={`${vs.filter((v) => v.source === "real").length} real · ${vs.filter((v) => v.source === "sim").length} sim`} />
-            </div>
-          </section>
-
-          <section className="card">
-            <h2>System health <span className="muted small">{health.data?.region === "local" ? "local mode (in-memory)" : `AWS ${health.data?.region ?? "ap-south-1"}`}</span></h2>
-            {health.error && !health.data ? <ErrorBox error={health.error} onRetry={health.refresh} /> : (
-              <div className="stats">
-                <Stat label="Env feed" value={feedOk == null ? "–" : feedOk ? "OK" : "Stale"} sub={health.data?.feed?.lastOk ? `updated ${fmtAgo(health.data.feed.lastOk)}` : "waiting for first pull"} tone={feedOk === false ? "bad" : feedOk ? "ok" : undefined} />
-                <Stat label="Queue" value={queue ? queue.visible + queue.inFlight : "–"} sub="msgs in SQS" tone={queue && queue.visible > 100 ? "warn" : "ok"} />
-                <Stat label="API p50" value={apiP50 == null ? "–" : `${Math.round(apiP50)} ms`} sub="from this browser" />
-              </div>
-            )}
-          </section>
-
-          <section className="card">
-            <h2>Demo mode</h2>
-            <p className="muted small">Deterministic storyline through the real pipeline. Everything it sends is tagged <SourceTag s="sim" />.</p>
-            <div className="row gap">
-              <button className="btn btn-primary" disabled={!!demoBusy} onClick={() => demo("start")}>{demoBusy === "start" ? "Starting…" : "▶ Run fog-bank demo"}</button>
-              <button className="btn btn-ghost" disabled={!!demoBusy} onClick={() => demo("reset")}>{demoBusy === "reset" ? "Clearing…" : "Reset sim data"}</button>
-            </div>
-            {demoMsg && <p className="small">{demoMsg}</p>}
-          </section>
-
-          <section className="card grow">
-            <h2>Warnings issued</h2>
-            {feed.loading && !feed.data ? <Spinner /> : !feed.data?.warnings.length ? (
-              <Empty title="No warnings in the last 2 h">Warnings appear here when a driver approaches fog or smog.</Empty>
-            ) : (
-              <ul className="feed">
-                {feed.data.warnings.slice(0, 12).map((w) => (
-                  <li key={`${w.vehicleId}-${w.hazardType}`}>
-                    <span className={`dotc dot-${w.hazardType}`} /> <b>{TYPE_LABEL[w.hazardType as keyof typeof TYPE_LABEL]}</b> ({w.level}) → {w.vehicleId} at {w.distanceKm} km
-                    <span className="right"><SourceTag s={w.source} /> <span className="muted small">{fmtAgo(w.t)}</span></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="card grow">
-            <h2>Observations</h2>
-            {!feed.data?.observations.length ? <Empty title="No observations yet">Tap a report in the driver app or run the demo.</Empty> : (
-              <ul className="feed">
-                {feed.data.observations.slice(0, 14).map((o) => (
-                  <li key={o.id}>
-                    {kindLabel(o.kind)} {o.visibilityIdx != null && <span className="muted small">vis {o.visibilityIdx.toFixed(2)}</span>}
-                    {o.demoPosition && <span className="muted small"> · demo position</span>}
-                    <span className="right"><SourceTag s={o.source} /> <span className="muted small">{fmtAgo(o.t)}</span></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <p className="fineprint">Hazard types come from transparent rules (visibility + humidity + PM2.5), not a trained classifier. PM2.5 is the Open-Meteo/CAMS model estimate, not a station reading.</p>
-        </aside>
+        <Legend mode={mode} />
+        {hazards.loading && !hazards.data && <div className="map-overlay"><Spinner label="Loading hazard map…" /></div>}
+        {hazards.error && <div className="map-error"><ErrorBox error={`Hazard map: ${hazards.error} (showing last good data)`} onRetry={hazards.refresh} /></div>}
       </div>
+
+      <aside className="ops-side glass">
+        <section className="card">
+          <div className="card-head"><h2>Corridor now</h2><span className="secondary">Delhi → Agra</span></div>
+          <div className="stats">
+            <Stat label="Fog cells" value={(counts.fog ?? 0) + (counts.mixed ?? 0)} sub="incl. fog + smog" tone={(counts.fog ?? 0) + (counts.mixed ?? 0) > 0 ? "warn" : undefined} />
+            <Stat label="Smog cells" value={counts.smog ?? 0} sub="PM2.5 ≥ 121 (model)" tone={(counts.smog ?? 0) > 0 ? "warn" : undefined} />
+            <Stat label="Vehicles" value={vs.length} sub={`${vs.filter((v) => v.source === "real").length} real · ${vs.filter((v) => v.source === "sim").length} sim`} />
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>System health</h2><span className="secondary">{health.data?.region === "local" ? "Local mode (in-memory)" : `AWS ${health.data?.region ?? "ap-south-1"}`}</span></div>
+          {health.error && !health.data ? <ErrorBox error={health.error} onRetry={health.refresh} /> : (
+            <div className="stats">
+              <Stat label="Env feed" value={feedOk == null ? "–" : feedOk ? "OK" : "Stale"} sub={health.data?.feed?.lastOk ? `updated ${fmtAgo(health.data.feed.lastOk)}` : "waiting for first pull"} tone={feedOk === false ? "bad" : feedOk ? "ok" : undefined} />
+              <Stat label="Queue" value={queue ? queue.visible + queue.inFlight : "–"} sub="messages in SQS" tone={queue && queue.visible > 100 ? "warn" : "ok"} />
+              <Stat label="API p50" value={apiP50 == null ? "–" : `${Math.round(apiP50)}`} sub="ms, this browser" />
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>Demo</h2><SourceTag s="sim" /></div>
+          <p className="secondary small">A scripted fog bank near km 72 of the Yamuna Expressway. Ten simulated cars report through the real pipeline.</p>
+          <div className="demo-actions">
+            <button className="btn btn-primary" disabled={!!demoBusy} onClick={() => demo("start")}><Icon name="play" size={14} />{demoBusy === "start" ? "Starting…" : "Run demo"}</button>
+            <button className="btn btn-ghost" disabled={!!demoBusy} onClick={() => demo("reset")}><Icon name="reset" size={16} />{demoBusy === "reset" ? "Clearing…" : "Reset"}</button>
+          </div>
+          {demoMsg && <p className="note">{demoMsg}</p>}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>Warnings</h2><span className="secondary">last 2 h</span></div>
+          {feed.loading && !feed.data ? <Spinner /> : !feed.data?.warnings.length ? (
+            <Empty title="No warnings">They appear here when a driver approaches fog or smog.</Empty>
+          ) : (
+            <ul className="list">
+              {feed.data.warnings.slice(0, 10).map((w) => (
+                <li key={`${w.vehicleId}-${w.hazardType}`}>
+                  <span className={`glyph g-${w.hazardType}`}><Icon name={w.hazardType === "smog" ? "smog" : "fog"} /></span>
+                  <span className="li-main">
+                    <span className="li-title" style={{ display: "block" }}>{TYPE_LABEL[w.hazardType as keyof typeof TYPE_LABEL]} · {w.level}</span>
+                    <span className="li-sub">{w.vehicleId} · {w.distanceKm} km ahead</span>
+                  </span>
+                  <span className="right"><SourceTag s={w.source} /><span className="li-sub">{fmtAgo(w.t)}</span></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>Observations</h2><span className="secondary">last hour</span></div>
+          {!feed.data?.observations.length ? <Empty title="No observations yet">Tap a report in Drive, or run the demo.</Empty> : (
+            <ul className="list">
+              {feed.data.observations.slice(0, 12).map((o) => {
+                const k = kindInfo(o.kind);
+                return (
+                  <li key={o.id}>
+                    <span className={`glyph ${k.cls}`}><Icon name={k.icon} /></span>
+                    <span className="li-main">
+                      <span className="li-title" style={{ display: "block" }}>{k.label}</span>
+                      <span className="li-sub">{o.visibilityIdx != null ? `visibility ${o.visibilityIdx.toFixed(2)}` : "one-tap report"}{o.demoPosition ? " · demo position" : ""}</span>
+                    </span>
+                    <span className="right"><SourceTag s={o.source} /><span className="li-sub">{fmtAgo(o.t)}</span></span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        <p className="fineprint">Hazard types come from transparent rules (visibility, humidity and PM2.5), not a trained classifier. PM2.5 is the Open-Meteo / CAMS model estimate, not a station reading.</p>
+      </aside>
     </div>
   );
 }
 
-function kindLabel(k: string) {
-  return { tap_fog: "🌫 Fog report", tap_smog: "😷 Smog report", tap_clear: "☀ Clear report", camera: "📷 Camera proxy", sim_probe: "· probe" }[k] ?? k;
+function kindInfo(k: string): { label: string; icon: string; cls: string } {
+  return ({
+    tap_fog: { label: "Fog report", icon: "fog", cls: "g-fog" },
+    tap_smog: { label: "Smog report", icon: "smog", cls: "g-smog" },
+    tap_clear: { label: "Clear report", icon: "sun", cls: "g-clear" },
+    camera: { label: "Camera estimate", icon: "location", cls: "g-blue" },
+    sim_probe: { label: "Visibility probe", icon: "car", cls: "g-probe" },
+  } as Record<string, { label: string; icon: string; cls: string }>)[k] ?? { label: k, icon: "location", cls: "g-probe" };
 }
 
 function Legend({ mode }: { mode: ColorMode }) {
@@ -175,9 +189,9 @@ function Legend({ mode }: { mode: ColorMode }) {
     ? [["none", 0.05], ["low", 0.2], ["moderate", 0.45], ["high", 0.7], ["severe", 0.9]].map(([l, s]) => [l as string, severityColor(s as number)] as const)
     : (["clear", "haze", "fog", "smog", "mixed"] as const).map((t) => [TYPE_LABEL[t], TYPE_COLORS[t]] as const);
   return (
-    <div className="legend">
+    <div className="legend glass">
       {items.map(([l, c]) => <span key={l}><i style={{ background: `rgb(${c.join(",")})` }} />{l}</span>)}
-      <span className="muted">opacity = confidence</span>
+      <span className="secondary">Opacity shows confidence</span>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { MapboxOverlay, MapboxOverlayProps } from "@deck.gl/mapbox";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { loadConfig, mapStyleFor, AppConfig } from "../lib/config";
 import { VIEW } from "../lib/data";
+import { useScheme } from "../lib/theme";
 
 function DeckOverlay(props: MapboxOverlayProps) {
   const overlay = useControl<MapboxOverlay>(() => new MapboxOverlay(props));
@@ -17,10 +18,12 @@ export interface MapViewProps {
   initialView?: { longitude: number; latitude: number; zoom: number };
   children?: ReactNode;
   follow?: { longitude: number; latitude: number; zoom?: number } | null;
+  controlsAt?: "top-right" | "bottom-right" | "top-left" | "bottom-left";
 }
 
-export function MapView({ layers, getTooltip, initialView, children, follow }: MapViewProps) {
+export function MapView({ layers, getTooltip, initialView, children, follow, controlsAt = "top-right" }: MapViewProps) {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
+  const scheme = useScheme();
   const [viewState, setViewState] = useState(initialView ?? VIEW);
   useEffect(() => { loadConfig().then(setCfg); }, []);
   useEffect(() => {
@@ -31,13 +34,13 @@ export function MapView({ layers, getTooltip, initialView, children, follow }: M
     <Map
       {...viewState}
       onMove={(e) => setViewState(e.viewState)}
-      mapStyle={mapStyleFor(cfg) as any}
+      mapStyle={mapStyleFor(cfg, scheme) as any}
       attributionControl={false}
       style={{ position: "absolute", inset: 0 }}
     >
       <DeckOverlay layers={layers} getTooltip={getTooltip} interleaved={false} />
-      <NavigationControl position="bottom-right" showCompass={false} />
-      <AttributionControl compact position="top-right" customAttribution={["Weather & air quality: Open-Meteo.com (CC BY 4.0)", "Routes & map: Amazon Location Service"]} />
+      <NavigationControl position={controlsAt} showCompass={false} />
+      <AttributionControl compact position="bottom-right" customAttribution={["Weather & air quality: Open-Meteo.com (CC BY 4.0)", "Routes & map: Amazon Location Service"]} />
       {children}
     </Map>
   );

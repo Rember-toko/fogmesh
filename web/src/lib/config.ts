@@ -11,14 +11,14 @@ export function loadConfig(): Promise<AppConfig> {
 }
 
 /** Amazon Location Service (Maps v2) style URL; falls back to a plain dark canvas when no key is configured. */
-export function mapStyleFor(cfg: AppConfig | null): string | object {
+export function mapStyleFor(cfg: AppConfig | null, scheme: "light" | "dark" = "dark"): string | object {
   if (cfg?.mapKey) {
     const style = cfg.mapStyle ?? "Monochrome";
-    return `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/${style}/descriptor?key=${encodeURIComponent(cfg.mapKey)}&color-scheme=Dark`;
+    return `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/${style}/descriptor?key=${encodeURIComponent(cfg.mapKey)}&color-scheme=${scheme === "dark" ? "Dark" : "Light"}`;
   }
   return {
     version: 8,
     sources: {},
-    layers: [{ id: "bg", type: "background", paint: { "background-color": "#0d1426" } }],
+    layers: [{ id: "bg", type: "background", paint: { "background-color": scheme === "dark" ? "#1b1d22" : "#e8ecf1" } }],
   };
 }

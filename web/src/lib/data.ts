@@ -34,7 +34,7 @@ export function severityLevel(s: number) {
 }
 
 const SEV_COLORS: [number, [number, number, number]][] = [
-  [0, [45, 212, 191]], [0.15, [163, 230, 53]], [0.35, [250, 204, 21]], [0.6, [251, 146, 60]], [0.8, [239, 68, 68]],
+  [0, [48, 176, 199]], [0.15, [52, 199, 89]], [0.35, [255, 204, 0]], [0.6, [255, 149, 0]], [0.8, [255, 59, 48]],
 ];
 export function severityColor(s: number): [number, number, number] {
   let c = SEV_COLORS[0][1];
@@ -42,12 +42,12 @@ export function severityColor(s: number): [number, number, number] {
   return c;
 }
 export const TYPE_COLORS: Record<HazardType, [number, number, number]> = {
-  unknown: [71, 85, 105], clear: [45, 212, 191], haze: [148, 163, 184], fog: [226, 232, 240], smog: [245, 158, 11], mixed: [236, 72, 153],
+  unknown: [142, 142, 147], clear: [48, 176, 199], haze: [142, 142, 147], fog: [94, 92, 230], smog: [255, 149, 0], mixed: [255, 45, 85],
 };
 export const TYPE_LABEL: Record<HazardType, string> = {
   unknown: "No data", clear: "Clear", haze: "Haze", fog: "Fog", smog: "Smog", mixed: "Fog + smog",
 };
-export const SOURCE_COLORS = { real: [56, 189, 248], sim: [192, 132, 252], env: [250, 204, 21] } as const;
+export const SOURCE_COLORS = { real: [10, 132, 255], sim: [191, 90, 242], env: [255, 179, 0] } as const;
 
 export function fmtAgo(t: number) {
   const s = Math.max(0, Math.round((Date.now() - t) / 1000));

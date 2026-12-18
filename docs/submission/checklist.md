@@ -6,7 +6,7 @@
 - [ ] Open SiteUrl on a phone. The Amazon Location basemap loads, not the plain dark fallback.
 - [ ] Ops → Env feed shows **OK**, updated within 15 minutes.
 - [ ] Drive → tap **Fog** → the toast shows "On the shared map in … s" → the cell appears on Ops.
-- [ ] Ops → **Run fog-bank demo** → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
+- [ ] Ops → **Run demo** → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
 - [ ] Scenarios → run 20 seeds × 4 fleets → SUCCEEDED, and the charts plus replay load from `/results/…`.
 - [ ] CloudWatch dashboard `FogMesh` shows data. No alarms are in ALARM except feed alarms waiting for their first data.
 - [ ] `npx tsx scripts/loadtest.mts <SiteUrl> --users 20 --seconds 60`, then paste the table into the README under "Benchmarks", then `POST /api/demo/reset`.

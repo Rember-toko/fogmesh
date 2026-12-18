@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { MapView } from "../components/MapView";
 import { hazardLayer, routesLayer, vehiclesLayer } from "../components/layers";
-import { ModeBanner, SourceTag, ErrorBox } from "../components/ui";
+import { SourceTag, ErrorBox, Segmented, Switch, Spinner } from "../components/ui";
+import { Icon } from "../components/Icon";
 import { api, post } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { ROUTES, DESTINATION, decodeCells, HazardCell, TYPE_LABEL } from "../lib/data";
@@ -163,96 +164,114 @@ export default function Drive() {
     vehiclesLayer([{ id: vehicleId, lat: pos.lat, lng: pos.lng, source: "real", warned: !!top }], "me"),
   ];
 
+  const glyphFor = (t: string) => (t === "smog" ? "smog" : "fog");
+
   return (
     <div className="drive">
-      <ModeBanner mode="live" />
       <div className="drive-map">
         <MapView layers={layers} initialView={{ longitude: pos.lng, latitude: pos.lat, zoom: 10.5 }} follow={driving || posMode === "gps" ? { longitude: pos.lng, latitude: pos.lat } : null} />
+      </div>
+
+      <div className="drive-overlay">
         {top ? (
-          <div className={`alert alert-${top.hazardType} alert-${top.level}`} role="alert" aria-live="assertive">
+          <div className={`alert glass alert-${top.hazardType} alert-${top.level}`} role="alert" aria-live="assertive">
             <div className="alert-head">
-              <span className="alert-icon" aria-hidden>{top.hazardType === "smog" ? "😷" : "🌫"}</span>
+              <span className="alert-glyph"><Icon name={glyphFor(top.hazardType)} /></span>
               <div>
                 <div className="alert-title">{top.title}</div>
-                <div className="alert-dist">{top.distanceKm < 0.6 ? "You are in it" : `in ${top.distanceKm.toFixed(1)} km`} · {top.level} · confidence {Math.round(top.confidence * 100)}%</div>
+                <div className="alert-dist">{top.distanceKm < 0.6 ? <b>You are in it</b> : <>in <b>{top.distanceKm.toFixed(1)} km</b></>} · {top.level} · {Math.round(top.confidence * 100)}% confidence</div>
               </div>
             </div>
             <ul className="alert-advice">{top.advice.slice(0, 3).map((a) => <li key={a}>{a}</li>)}</ul>
-            <div className="alert-src">Based on: {top.sources.map((s) => <SourceTag key={s} s={s as any} />)} {top.pm25 != null && <span className="muted">· PM2.5 ≈ {Math.round(top.pm25)} µg/m³ (model)</span>}</div>
+            <div className="alert-src">Based on {top.sources.map((s) => <SourceTag key={s} s={s as any} />)} {top.pm25 != null && <span>· PM2.5 ≈ {Math.round(top.pm25)} µg/m³ (model)</span>}</div>
           </div>
         ) : (
-          <div className="clear-chip" aria-live="polite">✓ No fog or smog reported in the next 12 km</div>
+          <div className="clear-chip glass" aria-live="polite"><span className="ok"><Icon name="check" strokeWidth={3} /></span>No fog or smog reported in the next 12 km</div>
         )}
-        <div className="hud">
-          <div><span className="hud-big">{speed}</span><span className="hud-unit">km/h</span></div>
-          <div className="hud-sep" />
-          <div><span className="hud-big">{remainingKm.toFixed(0)}</span><span className="hud-unit">km to {DESTINATION.name}</span></div>
-        </div>
       </div>
 
-      <div className="sheet">
+      <div className="hud" aria-label="Trip">
+        <div className="hud-tile glass"><span className="hud-big">{speed}</span><span className="hud-unit">km/h</span></div>
+        <div className="hud-tile glass"><span className="hud-big">{remainingKm.toFixed(0)}</span><span className="hud-unit">km to {DESTINATION.name}</span></div>
+      </div>
+
+      <div className="sheet glass">
+        <div className="grabber" aria-hidden />
+        <div className="sheet-head">
+          <h2>{DESTINATION.name}</h2>
+          <p>{cur ? `${cur.name} · ${Math.round(cur.travelMin)} min · ${cur.distanceKm} km` : route.name}</p>
+        </div>
         {posError && <ErrorBox error={`Live warnings paused: ${posError}`} />}
         {gpsError && posMode === "gps" && <ErrorBox error={gpsError} />}
 
-        <div className="report" aria-label="Report conditions">
-          <div className="sheet-title">What do you see right now?</div>
+        <section aria-label="Report conditions">
+          <div className="sheet-title">What do you see?</div>
           <div className="report-btns">
-            <button className="rbtn rbtn-fog" disabled={!!sending} onClick={() => report("tap_fog")}>🌫<span>Fog</span></button>
-            <button className="rbtn rbtn-smog" disabled={!!sending} onClick={() => report("tap_smog")}>😷<span>Smoke / smog</span></button>
-            <button className="rbtn rbtn-clear" disabled={!!sending} onClick={() => report("tap_clear")}>☀<span>Clear</span></button>
+            <button className="rbtn" disabled={!!sending} onClick={() => report("tap_fog")}><span className="glyph g-fog"><Icon name="fog" /></span>Fog</button>
+            <button className="rbtn" disabled={!!sending} onClick={() => report("tap_smog")}><span className="glyph g-smog"><Icon name="smog" /></span>Smog</button>
+            <button className="rbtn" disabled={!!sending} onClick={() => report("tap_clear")}><span className="glyph g-clear"><Icon name="sun" /></span>Clear</button>
           </div>
-          {toast && <div className="toast" role="status">{toast}</div>}
-        </div>
+          {toast && <div className="toast" role="status"><Icon name="location" size={18} />{toast}</div>}
+        </section>
 
-        <div className="route-card">
-          <div className="row between">
-            <div className="sheet-title">Route to {DESTINATION.name}</div>
-            <div className="seg" role="group" aria-label="Routing profile">
-              <button className={profile === "safety" ? "on" : ""} onClick={() => setProfile("safety")}>Safety first</button>
-              <button className={profile === "health" ? "on" : ""} onClick={() => setProfile("health")}>Health first</button>
-            </div>
+        <section aria-label="Routes">
+          <div className="sheet-title">
+            Routes
+            <Segmented label="Routing profile" value={profile} onChange={setProfile}
+              options={[{ value: "safety", label: "Safety first" }, { value: "health", label: "Health first" }]} />
           </div>
-          {routes.loading && !routes.data && <div className="muted">Scoring routes…</div>}
+          {routes.loading && !routes.data && <Spinner label="Scoring routes…" />}
           {routes.error && !routes.data && <ErrorBox error={routes.error} onRetry={routes.refresh} />}
           {routes.data && (
             <ul className="routes">
               {routes.data.routes.map((r) => (
                 <li key={r.id} className={r.id === routeId ? "active" : ""}>
-                  <button onClick={() => setRouteId(r.id)}>
-                    <div className="row between">
-                      <strong>{r.name}</strong>
-                      {r.id === routes.data!.recommended && <span className="pill">Recommended</span>}
-                    </div>
-                    <div className="muted small">
-                      {Math.round(r.travelMin)} min · {r.distanceKm} km · fog risk {r.visibilityRisk.toFixed(1)} · exposure idx {r.exposureIndex.toFixed(1)}
-                      {r.worst && <> · worst: {TYPE_LABEL[r.worst.hazardType as keyof typeof TYPE_LABEL] ?? r.worst.hazardType} ({r.worst.level})</>}
-                    </div>
+                  <button onClick={() => setRouteId(r.id)} aria-pressed={r.id === routeId}>
+                    <span className="radio">{r.id === routeId && <Icon name="check" strokeWidth={3} />}</span>
+                    <span className="route-main">
+                      <span className="route-name">{r.name}{r.id === routes.data!.recommended && <span className="pill">Recommended</span>}</span>
+                      <span className="route-meta" style={{ display: "block" }}>
+                        {r.distanceKm} km · fog risk {r.visibilityRisk.toFixed(1)} · exposure {r.exposureIndex.toFixed(1)}
+                        {r.worst && <> · {TYPE_LABEL[r.worst.hazardType as keyof typeof TYPE_LABEL] ?? r.worst.hazardType} ({r.worst.level})</>}
+                      </span>
+                    </span>
+                    <span className="route-time">{Math.round(r.travelMin)}<small>min</small></span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
           {rec && cur && rec.id !== routeId && (
-            <button className="btn btn-primary wide" onClick={() => setRouteId(rec.id)}>
-              Switch to {rec.name} · lower hazard cost ({rec.cost.toFixed(0)} vs {cur.cost.toFixed(0)})
+            <button className="btn btn-primary wide btn-lg" onClick={() => setRouteId(rec.id)}>
+              <Icon name="route" size={18} /> Switch to {rec.name}
             </button>
           )}
-        </div>
+        </section>
 
-        <div className="controls">
-          <div className="seg" role="group" aria-label="Position source">
-            <button className={posMode === "demo" ? "on" : ""} onClick={() => setPosMode("demo")}>Demo position</button>
-            <button className={posMode === "gps" ? "on" : ""} onClick={() => setPosMode("gps")}>My GPS</button>
+        <section aria-label="Settings">
+          <div className="sheet-title">Position</div>
+          <div className="settings">
+            <div>
+              <span>Source</span>
+              <Segmented label="Position source" value={posMode} onChange={setPosMode}
+                options={[{ value: "demo", label: "Demo" }, { value: "gps", label: "My GPS" }]} />
+            </div>
+            {posMode === "demo" && (
+              <div>
+                <span>Simulated drive</span>
+                <button className="btn btn-tinted btn-sm" onClick={() => setDriving((d) => !d)}>
+                  <Icon name={driving ? "pause" : "play"} size={14} /> {driving ? "Pause" : "Start"}
+                </button>
+              </div>
+            )}
+            <Switch label={<span className="row gap"><Icon name="speaker" size={18} /> Voice alerts</span>} checked={voice} onChange={setVoice} />
+            <Link to="/ops"><span>Operations map</span><Icon name="chevron" size={16} /></Link>
           </div>
-          {posMode === "demo" && (
-            <button className="btn btn-ghost" onClick={() => setDriving((d) => !d)}>{driving ? "⏸ Pause drive" : "▶ Start drive"}</button>
-          )}
-          <label className="toggle"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Voice alerts</label>
-          <Link className="btn btn-ghost" to="/ops">Ops view →</Link>
-        </div>
+        </section>
+
         <p className="fineprint">
-          Warnings come from crowd reports plus weather and air-quality models, combined by simple rules. They are an aid, not a guarantee: always drive to the conditions you see.
-          In demo position mode your position moves along the route (time-compressed); your taps are still real reports.
+          Warnings combine crowd reports with weather and air-quality models using simple rules. They are an aid, not a guarantee: always drive to the conditions you see.
+          In demo mode your position moves along the route, time-compressed; your taps are still real reports.
         </p>
       </div>
     </div>

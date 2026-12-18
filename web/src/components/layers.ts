@@ -27,8 +27,10 @@ export function routesLayer(activeId?: string, recommendedId?: string) {
     id: "routes",
     data: ROUTES,
     getPath: (r: any) => r.coords,
-    getColor: (r: any) => (r.id === activeId ? [255, 181, 71, 230] : r.id === recommendedId ? [125, 211, 252, 200] : [148, 163, 184, 90]),
-    getWidth: (r: any) => (r.id === activeId ? 5 : 3),
+    getColor: (r: any) => (r.id === activeId ? [10, 132, 255, 235] : r.id === recommendedId ? [52, 199, 89, 210] : [142, 142, 147, 110]),
+    getWidth: (r: any) => (r.id === activeId ? 6 : 3.5),
+    capRounded: true,
+    jointRounded: true,
     widthUnits: "pixels",
     pickable: false,
     updateTriggers: { getColor: [activeId, recommendedId], getWidth: [activeId] },
@@ -55,15 +57,15 @@ export function vehiclesLayer(vs: { id: string; lat: number; lng: number; source
     id,
     data: vs,
     getPosition: (v: any) => [v.lng, v.lat],
-    getRadius: (v: any) => (v.source === "real" ? 8 : 5),
+    getRadius: (v: any) => (v.source === "real" ? 9 : 5.5),
     radiusUnits: "pixels",
     getFillColor: (v: any): [number, number, number, number] => {
-      if (v.warned) return [255, 181, 71, 255];
+      if (v.warned) return [255, 149, 0, 255];
       const c = (SOURCE_COLORS as any)[v.source] ?? [255, 255, 255];
       return [c[0], c[1], c[2], 255];
     },
-    getLineColor: [11, 16, 32, 255],
-    lineWidthMinPixels: 1.5,
+    getLineColor: [255, 255, 255, 255],
+    lineWidthMinPixels: 2,
     stroked: true,
     pickable: true,
     updateTriggers: { getFillColor: [vs.length] },

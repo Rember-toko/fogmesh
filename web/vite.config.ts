@@ -15,8 +15,8 @@ export default defineConfig({
         name: "FogMesh: fog & smog co-pilot",
         short_name: "FogMesh",
         description: "Crowd-sensed fog and smog warnings for the Delhi–Agra corridor",
-        theme_color: "#0b1020",
-        background_color: "#0b1020",
+        theme_color: "#f5f5f7",
+        background_color: "#f5f5f7",
         display: "standalone",
         start_url: "/drive",
         icons: [

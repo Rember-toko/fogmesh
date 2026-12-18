@@ -3,7 +3,9 @@ import { Bar, BarChart, CartesianGrid, ErrorBar, Legend, Line, LineChart, Respon
 import { MapView } from "../components/MapView";
 import { routesLayer, vehiclesLayer } from "../components/layers";
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
-import { ModeBanner, Spinner, ErrorBox, Empty } from "../components/ui";
+import { Spinner, ErrorBox, Empty, Segmented } from "../components/ui";
+import { Icon } from "../components/Icon";
+import { PALETTE, rgb, useScheme } from "../lib/theme";
 import { api, post } from "../lib/api";
 import { severityColor } from "../lib/data";
 
@@ -72,38 +74,54 @@ export default function Scenarios() {
     }
   }
 
+  const pct = (v: number, lo: number, hi: number) => ({ ["--p" as any]: `${((v - lo) / (hi - lo)) * 100}%` });
+
   return (
     <div className="scen">
-      <ModeBanner mode="scenario" />
+      <header className="page-title">
+        <h1>What if FogMesh existed tonight?</h1>
+        <p>Each run builds a synthetic night on the Yamuna Expressway, with patchy fog banks and regional smog, and drives simulated cars through it.
+          The <b>same fusion code as production</b> runs twice: with crowd reports, and with weather and air-quality models only.</p>
+      </header>
       <div className="scen-body">
-        <aside className="card scen-knobs">
-          <h2>What if FogMesh existed tonight?</h2>
-          <p className="muted small">Each run builds a synthetic night on the Yamuna Expressway (patchy fog banks, regional smog), drives simulated cars through it, and runs the <b>same fusion code as production</b>, once with crowd reports (FogMesh) and once with weather/air models only.</p>
-          <label>Random seeds <b>{seeds}</b><input type="range" min={5} max={50} step={5} value={seeds} onChange={(e) => setSeeds(+e.target.value)} /></label>
-          <fieldset>
-            <legend>Fleet sizes (vehicles per run)</legend>
-            <div className="row gap">
-              {FLEETS.map((f) => (
-                <label key={f} className="check"><input type="checkbox" checked={fleets.includes(f)} onChange={(e) => setFleets(e.target.checked ? [...fleets, f].sort((a, b) => a - b) : fleets.filter((x) => x !== f))} />{f}</label>
-              ))}
+        <aside className="scen-knobs">
+          <section className="card">
+            <div className="knob">
+              <div className="knob-head">Random seeds <b>{seeds}</b></div>
+              <input aria-label="Random seeds" type="range" min={5} max={50} step={5} value={seeds} style={pct(seeds, 5, 50)} onChange={(e) => setSeeds(+e.target.value)} />
             </div>
-          </fieldset>
-          <label>Fog banks per night <b>{fogBanks}</b><input type="range" min={1} max={6} value={fogBanks} onChange={(e) => setFogBanks(+e.target.value)} /></label>
-          <label>Regional PM2.5 baseline <b>{smogBase} µg/m³</b><input type="range" min={20} max={300} step={10} value={smogBase} onChange={(e) => setSmogBase(+e.target.value)} /></label>
-          <button className="btn btn-primary wide" disabled={!!running || !fleets.length} onClick={run}>
-            {running ? `Running ${running.runs} simulations on Step Functions…` : `▶ Run ${seeds * fleets.length} simulations`}
+            <div className="knob">
+              <div className="knob-head">Fleet sizes <span className="secondary small">vehicles per run</span></div>
+              <div className="fleet-toggles" role="group" aria-label="Fleet sizes">
+                {FLEETS.map((f) => (
+                  <button key={f} className={fleets.includes(f) ? "on" : ""} aria-pressed={fleets.includes(f)}
+                    onClick={() => setFleets(fleets.includes(f) ? fleets.filter((x) => x !== f) : [...fleets, f].sort((a, b) => a - b))}>{f}</button>
+                ))}
+              </div>
+            </div>
+            <div className="knob">
+              <div className="knob-head">Fog banks per night <b>{fogBanks}</b></div>
+              <input aria-label="Fog banks per night" type="range" min={1} max={6} value={fogBanks} style={pct(fogBanks, 1, 6)} onChange={(e) => setFogBanks(+e.target.value)} />
+            </div>
+            <div className="knob">
+              <div className="knob-head">Regional PM2.5 <b>{smogBase} µg/m³</b></div>
+              <input aria-label="Regional PM2.5 baseline" type="range" min={20} max={300} step={10} value={smogBase} style={pct(smogBase, 20, 300)} onChange={(e) => setSmogBase(+e.target.value)} />
+            </div>
+          </section>
+          <button className="btn btn-primary btn-lg wide" disabled={!!running || !fleets.length} onClick={run}>
+            {running ? `Running ${running.runs} simulations…` : <><Icon name="play" size={15} /> Run {seeds * fleets.length} simulations</>}
           </button>
-          {running && <Spinner label={`${Math.round((Date.now() - running.started) / 1000)}s · fan-out across Lambda`} />}
+          {running && <Spinner label={`${Math.round((Date.now() - running.started) / 1000)} s · Step Functions fan-out across Lambda`} />}
           {error && <ErrorBox error={error} />}
-          <p className="fineprint">Results are only valid inside this simulation: they compare detection and exposure in a synthetic world, not real accident or health outcomes.</p>
+          <p className="fineprint">Results are only valid inside this simulation. They compare detection and exposure in a synthetic world, not real accidents or health outcomes.</p>
         </aside>
 
         <main className="scen-main">
-          {loading ? <Spinner label="Loading results…" /> : !summary ? <Empty title="No results yet">Run a scenario to see with-vs-without comparisons.</Empty> : (
+          {loading ? <Spinner label="Loading results…" /> : !summary ? <Empty title="No results yet">Run a scenario to compare with and without FogMesh.</Empty> : (
             <>
-              <div className="row between">
-                <h2>Results · {summary.seeds} seeds per fleet size <span className="tag tag-sim">SIMULATED</span></h2>
-                <span className="muted small">{source === "precomputed" ? "Precomputed run (same engine) · run your own on the left" : `Run ${summary.scenarioId}`}</span>
+              <div className="results-head">
+                <h2>Results <span className="tag tag-sim">SIMULATED</span></h2>
+                <span className="secondary small">{summary.seeds} seeds per fleet size · {source === "precomputed" ? "precomputed run, same engine" : summary.scenarioId}</span>
               </div>
               <Charts summary={summary} />
               {replay && <ReplayView replay={replay} />}
@@ -126,42 +144,49 @@ function Charts({ summary }: { summary: Summary }) {
     maeWithout: f.without.mapMaeFog.mean ?? 0,
     ttd: f.with.timeToDetectMin.mean,
   }));
-  const C_WITH = "#ffb547", C_WITHOUT = "#64748b";
-  const axis = { stroke: "#94a3b8", fontSize: 12 };
+  const P = PALETTE[useScheme()];
+  const C_WITH = rgb(P.blue), C_WITHOUT = rgb(P.gray3);
+  const axis = { stroke: P.secondary, fontSize: 12, tickLine: false, axisLine: false };
+  const grid = { stroke: P.separator, vertical: false };
+  const tip = { cursor: { fill: P.separator } };
+  const mid = rows.find((r) => r.vehicles === "40 cars") ?? rows[Math.floor(rows.length / 2)];
   return (
     <div className="charts">
       <div className="card chart">
         <h3>Fog banks detected before they cleared</h3>
-        <ResponsiveContainer width="100%" height={210}>
-          <BarChart data={rows}><CartesianGrid stroke="#1e293b" /><XAxis dataKey="vehicles" {...axis} /><YAxis unit="%" {...axis} domain={[0, 100]} />
-            <Tooltip contentStyle={{ background: "#0f172a", border: "1px solid #334155" }} />
-            <Legend /><Bar dataKey="detWith" name="With FogMesh" fill={C_WITH} /><Bar dataKey="detWithout" name="Weather model only" fill={C_WITHOUT} /></BarChart>
+        {mid && <div className="kicker">{mid.detWith}%<small>vs {mid.detWithout}% · {mid.vehicles}</small></div>}
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={rows}><CartesianGrid {...grid} /><XAxis dataKey="vehicles" {...axis} /><YAxis unit="%" {...axis} domain={[0, 100]} />
+            <Tooltip {...tip} />
+            <Legend iconType="circle" iconSize={8} /><Bar dataKey="detWith" name="With FogMesh" fill={C_WITH} radius={[6, 6, 0, 0]} /><Bar dataKey="detWithout" name="Weather model only" fill={C_WITHOUT} radius={[6, 6, 0, 0]} /></BarChart>
         </ResponsiveContainer>
-        <p className="muted small">Median time to detect with FogMesh: {rows.map((r) => `${r.vehicles}: ${r.ttd == null ? "–" : r.ttd.toFixed(0) + " min"}`).join(" · ")}</p>
+        <p className="secondary small">Median time to detect with FogMesh: {rows.map((r) => `${r.vehicles}: ${r.ttd == null ? "–" : r.ttd.toFixed(0) + " min"}`).join(" · ")}</p>
       </div>
       <div className="card chart">
         <h3>Unwarned high-speed minutes in low visibility</h3>
-        <ResponsiveContainer width="100%" height={210}>
-          <BarChart data={rows}><CartesianGrid stroke="#1e293b" /><XAxis dataKey="vehicles" {...axis} /><YAxis {...axis} unit=" min" />
-            <Tooltip contentStyle={{ background: "#0f172a", border: "1px solid #334155" }} />
-            <Legend />
-            <Bar dataKey="unWith" name="With FogMesh" fill={C_WITH}><ErrorBar dataKey="unWithSd" stroke="#fde68a" width={4} /></Bar>
-            <Bar dataKey="unWithout" name="Weather model only" fill={C_WITHOUT}><ErrorBar dataKey="unWithoutSd" stroke="#cbd5e1" width={4} /></Bar>
+        {mid && <div className="kicker">{mid.unWith.toFixed(0)} min<small>vs {mid.unWithout.toFixed(0)} min · {mid.vehicles}</small></div>}
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={rows}><CartesianGrid {...grid} /><XAxis dataKey="vehicles" {...axis} /><YAxis {...axis} unit=" min" />
+            <Tooltip {...tip} />
+            <Legend iconType="circle" iconSize={8} />
+            <Bar dataKey="unWith" name="With FogMesh" fill={C_WITH} radius={[6, 6, 0, 0]}><ErrorBar dataKey="unWithSd" stroke={P.secondary} width={4} /></Bar>
+            <Bar dataKey="unWithout" name="Weather model only" fill={C_WITHOUT} radius={[6, 6, 0, 0]}><ErrorBar dataKey="unWithoutSd" stroke={P.secondary} width={4} /></Bar>
           </BarChart>
         </ResponsiveContainer>
-        <p className="muted small">Simulated vehicle-minutes at &gt; 60 km/h inside low visibility with no prior warning. Bars: mean ± 1 sd across seeds.</p>
+        <p className="secondary small">Simulated vehicle-minutes at &gt; 60 km/h inside low visibility with no prior warning. Bars: mean ± 1 sd across seeds.</p>
       </div>
       <div className="card chart">
-        <h3>Map error in fog-affected cells vs fleet size</h3>
-        <ResponsiveContainer width="100%" height={210}>
-          <LineChart data={rows}><CartesianGrid stroke="#1e293b" /><XAxis dataKey="vehicles" {...axis} /><YAxis {...axis} domain={[0, "auto"]} />
-            <Tooltip contentStyle={{ background: "#0f172a", border: "1px solid #334155" }} />
-            <Legend />
-            <Line dataKey="maeWith" name="With FogMesh" stroke={C_WITH} strokeWidth={2}><ErrorBar dataKey="maeWithSd" stroke="#fde68a" width={4} /></Line>
-            <Line dataKey="maeWithout" name="Weather model only" stroke={C_WITHOUT} strokeWidth={2} strokeDasharray="4 4" />
+        <h3>Map error in fog-affected cells</h3>
+        {mid && <div className="kicker">{mid.maeWith.toFixed(2)}<small>vs {mid.maeWithout.toFixed(2)} · {mid.vehicles}</small></div>}
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={rows}><CartesianGrid {...grid} /><XAxis dataKey="vehicles" {...axis} /><YAxis {...axis} domain={[0, "auto"]} />
+            <Tooltip {...tip} />
+            <Legend iconType="circle" iconSize={8} />
+            <Line dataKey="maeWith" name="With FogMesh" stroke={C_WITH} strokeWidth={3} dot={{ r: 4, fill: C_WITH, strokeWidth: 0 }}><ErrorBar dataKey="maeWithSd" stroke={P.secondary} width={4} /></Line>
+            <Line dataKey="maeWithout" name="Weather model only" stroke={C_WITHOUT} strokeWidth={2.5} strokeDasharray="5 5" dot={false} />
           </LineChart>
         </ResponsiveContainer>
-        <p className="muted small">Mean |map visibility − synthetic truth| on a 0–1 scale; lower is better.</p>
+        <p className="secondary small">Mean |map visibility − synthetic truth| on a 0–1 scale; lower is better.</p>
       </div>
     </div>
   );
@@ -192,16 +217,20 @@ function ReplayView({ replay }: { replay: Replay }) {
   ];
   return (
     <div className="card replay">
-      <div className="row between">
-        <h3>Replay · seed {replay.params.seed}, {replay.params.vehicles} cars · t = {f.t.toFixed(0)} min (sim)</h3>
+      <div className="row between wrap gap">
+        <div>
+          <h3>Replay</h3>
+          <div className="secondary small">Seed {replay.params.seed} · {replay.params.vehicles} cars · t = {f.t.toFixed(0)} min (sim)</div>
+        </div>
         <div className="row gap">
-          <div className="seg"><button className={!showTruth ? "on" : ""} onClick={() => setShowTruth(false)}>FogMesh map</button><button className={showTruth ? "on" : ""} onClick={() => setShowTruth(true)}>Synthetic truth</button></div>
-          <button className="btn btn-ghost btn-sm" onClick={() => setPlaying(!playing)}>{playing ? "⏸" : "▶"}</button>
+          <Segmented label="Replay layer" value={showTruth ? "truth" : "map"} onChange={(v) => setShowTruth(v === "truth")}
+            options={[{ value: "map", label: "FogMesh map" }, { value: "truth", label: "Synthetic truth" }]} />
+          <button className="btn btn-tinted btn-icon" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(!playing)}><Icon name={playing ? "pause" : "play"} size={15} /></button>
         </div>
       </div>
       <div className="replay-map"><MapView layers={layers} initialView={{ longitude: 77.75, latitude: 27.95, zoom: 8 }} /></div>
-      <input aria-label="Replay time" type="range" min={0} max={replay.frames.length - 1} value={i} onChange={(e) => { setPlaying(false); setI(+e.target.value); }} />
-      <p className="muted small">Amber dots = simulated cars that have received a warning. Toggle “Synthetic truth” to compare what the map believes with the fog field the simulator generated.</p>
+      <input aria-label="Replay time" type="range" min={0} max={replay.frames.length - 1} value={i} style={{ ["--p" as any]: `${(i / Math.max(1, replay.frames.length - 1)) * 100}%` }} onChange={(e) => { setPlaying(false); setI(+e.target.value); }} />
+      <p className="secondary small">Orange dots are simulated cars that have been warned. Toggle “Synthetic truth” to compare what the map believes with the fog field the simulator generated.</p>
     </div>
   );
 }
