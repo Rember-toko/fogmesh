@@ -47,7 +47,7 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
       for (const o of g.obs) {
         metrics.addMetric("IngestToFusedMs", MetricUnit.Milliseconds, now - o.receivedAt);
         if (o.source === "real" || o.kind !== "sim_probe" || Math.random() < 0.1) {
-          logEntries.push({ id: o.id, t: o.ts, source: o.source, kind: o.kind, cell, vehicleId: o.vehicleId, visibilityIdx: o.visibilityIdx ?? null });
+          logEntries.push({ id: o.id, t: o.ts, source: o.source, kind: o.kind, cell, vehicleId: o.vehicleId, visibilityIdx: o.visibilityIdx ?? null, demoPosition: o.demoPosition ?? false });
         }
       }
     } catch (e) {

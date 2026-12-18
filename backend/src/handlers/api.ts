@@ -59,7 +59,7 @@ function toObservation(raw: any, receivedAt: number): Observation {
   const ts = raw.ts == null ? receivedAt : num(raw.ts, receivedAt - 3600_000, receivedAt + 60_000, "ts");
   const o: Observation = {
     id: randomUUID(), source, kind, lat: +lat.toFixed(4), lng: +lng.toFixed(4), cell: cellOf(lat, lng), ts, receivedAt,
-    vehicleId: id(raw.vehicleId, "vehicleId"), night: !!raw.night,
+    vehicleId: id(raw.vehicleId, "vehicleId"), night: !!raw.night, demoPosition: raw.demoPosition === true || undefined,
   };
   if (kind === "camera" || kind === "sim_probe") o.visibilityIdx = num(raw.visibilityIdx, 0, 1, "visibilityIdx");
   return o;
@@ -157,7 +157,7 @@ const routes: [string, RegExp, Handler][] = [
     const [warnings, log] = await Promise.all([store.recent("WARN", 30), store.recent("LOG", 40)]);
     return json(200, {
       warnings: warnings.map((w) => ({ vehicleId: w.vehicleId, hazardType: w.hazardType, level: w.level, distanceKm: w.distanceKm, source: w.source, t: w.t })),
-      observations: log.map((o) => ({ id: o.id, source: o.source, kind: o.kind, cell: o.cell, t: o.t, visibilityIdx: o.visibilityIdx })),
+      observations: log.map((o) => ({ id: o.id, source: o.source, kind: o.kind, cell: o.cell, t: o.t, visibilityIdx: o.visibilityIdx, demoPosition: !!o.demoPosition })),
     }, 2);
   }],
 

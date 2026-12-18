@@ -22,6 +22,8 @@ export interface Observation {
   receivedAt: number;
   vehicleId: string;
   night?: boolean;
+  /** real device tap made while the app was in demo-position mode (position simulated, report is real) */
+  demoPosition?: boolean;
   scenario?: string;
 }
 
