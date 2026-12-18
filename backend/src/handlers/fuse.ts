@@ -58,6 +58,6 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
   metrics.addMetric("ObservationsFused", MetricUnit.Count, event.Records.length - failures.size);
   metrics.addMetric("CellsTouched", MetricUnit.Count, byCell.size);
   if (logEntries.length) await putLog(logEntries).catch((e) => logger.warn("log write failed", { err: String(e) }));
-  metrics.publishStoredMetrics();
+  if (metrics.hasStoredMetrics()) metrics.publishStoredMetrics();
   return { batchItemFailures: [...failures].map((itemIdentifier) => ({ itemIdentifier })) };
 };

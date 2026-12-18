@@ -91,8 +91,8 @@ export type Profile = "safety" | "health";
 export const PROFILES: Record<Profile, { label: string; l1: number; l2: number }> = {
   // l1: minutes of penalty per km driven at full visibility risk (weighted by confidence)
   // l2: minutes of penalty per unit of pollution exposure index
-  safety: { label: "Safety first", l1: 4.0, l2: 0.5 },
-  health: { label: "Health first", l1: 1.5, l2: 3.0 },
+  safety: { label: "Safety first", l1: 10.0, l2: 0.5 },
+  health: { label: "Health first", l1: 3.0, l2: 3.0 },
 };
 
 export interface RouteScore {

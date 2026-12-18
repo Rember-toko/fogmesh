@@ -109,7 +109,7 @@ export default function Ops() {
           </section>
 
           <section className="card">
-            <h2>System health <span className="muted small">AWS ap-south-1</span></h2>
+            <h2>System health <span className="muted small">{health.data?.region === "local" ? "local mode (in-memory)" : `AWS ${health.data?.region ?? "ap-south-1"}`}</span></h2>
             {health.error && !health.data ? <ErrorBox error={health.error} onRetry={health.refresh} /> : (
               <div className="stats">
                 <Stat label="Env feed" value={feedOk == null ? "–" : feedOk ? "OK" : "Stale"} sub={health.data?.feed?.lastOk ? `updated ${fmtAgo(health.data.feed.lastOk)}` : "waiting for first pull"} tone={feedOk === false ? "bad" : feedOk ? "ok" : undefined} />

@@ -9,7 +9,8 @@
   "scripts": {
     "test": "npm run test -w backend",
     "build:web": "npm run build -w web",
-    "deploy": "npm run build:web && npm run deploy -w infra"
+    "deploy": "npm run build:web && npm run deploy -w infra",
+    "local": "npm run local -w backend"
   },
   "overrides": {
     "rollup": "npm:@rollup/wasm-node@^4.24.0"

@@ -79,7 +79,7 @@ flowchart LR
   - **Mixed:** both of the above, with high humidity or fog-type reports.
   - **Haze:** moderate visibility, or PM2.5 in the 61–120 bands.
 - **Routing:** `cost = travel_min + λ₁·visibility_risk_km + λ₂·exposure_index`.
-  - Safety first uses λ₁ = 4, λ₂ = 0.5. Health first uses λ₁ = 1.5, λ₂ = 3.
+  - Safety first uses λ₁ = 10, λ₂ = 0.5. Health first uses λ₁ = 3, λ₂ = 3. With λ₁ = 10, about 4 km of confirmed severe fog adds roughly 40 minutes, so Safety first avoids a known fog bank even when that road is 15 minutes faster.
   - The exposure index is relative. It is not a health outcome.
 
 ## Scenario engine (`backend/src/sim.ts`), SIMULATED
@@ -122,6 +122,28 @@ npx cdk bootstrap -a "npx tsx infra/bin/app.ts" aws://<account>/ap-south-1   # o
 bash scripts/deploy.sh        # build web → cdk deploy → prime feed → print URLs
 ```
 
+### Local mode (no AWS account needed)
+```bash
+npm run local                                            # backend on http://localhost:8787
+FOGMESH_URL=http://localhost:8787 npm run dev -w web     # UI on http://localhost:5173
+```
+- The real Lambda handlers run unchanged. Only the AWS services are swapped for in-process stand-ins (`backend/local/fakes.ts`):
+  - **DynamoDB:** in-memory, with the same keys, TTLs and conditional writes.
+  - **SQS:** drained into the fuse handler in batches of 25.
+  - **Step Functions:** Map with concurrency 5, then aggregate.
+  - **Lambda async invoke:** runs the demo pump.
+  - **S3:** results kept in memory.
+- Open-Meteo is still called for real. Set `FOGMESH_OFFLINE=1` to skip it.
+- Local mode is for development and as a demo fallback. Latency numbers from it are not AWS numbers.
+
+### Load and latency benchmark
+```bash
+npx tsx scripts/loadtest.mts https://<cloudfront-domain> --users 20 --seconds 60
+```
+- Each virtual user is a phone on the Yamuna Expressway: position every 3 s, hazards every 6 s and a report now and then. All traffic is tagged `source=sim`.
+- The report gives p50, p95 and p99 per route, then **tap-to-map**: the time from a report being accepted to its cell showing fog in `GET /api/hazards`.
+- Clean up afterwards with `POST /api/demo/reset`.
+
 - **Local UI against the deployed API:** `FOGMESH_URL=https://<cloudfront-domain> npm run dev -w web`.
 - **Regenerate data:**
   - `bash scripts/fetch-routes.sh` refetches the routes from Amazon Location.
@@ -136,9 +158,10 @@ backend/src/corridor.ts   corridor geometry + route scoring
 backend/src/warnings.ts   hazard-specific warnings ahead of a driver
 backend/src/sim.ts        scenario engine + aggregation
 backend/src/handlers/     Lambda entry points (api, fuse, feeds, scenario, demo)
+backend/local/            local mode: same handlers, in-process AWS stand-ins
 infra/                    AWS CDK (TypeScript) stack
 web/                      React + MapLibre + deck.gl PWA
-scripts/                  data prep, precompute, deploy
+scripts/                  data prep, precompute, deploy, load test
 ```
 
 See [CREDITS.md](CREDITS.md) for third-party data, libraries and the AI tools used. Licence: [MIT](LICENSE).

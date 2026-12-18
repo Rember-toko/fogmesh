@@ -37,7 +37,7 @@ export function MapView({ layers, getTooltip, initialView, children, follow }: M
     >
       <DeckOverlay layers={layers} getTooltip={getTooltip} interleaved={false} />
       <NavigationControl position="bottom-right" showCompass={false} />
-      <AttributionControl compact position="bottom-left" customAttribution={["Weather & air quality: Open-Meteo.com (CC BY 4.0)", "Routes & map: Amazon Location Service"]} />
+      <AttributionControl compact position="top-right" customAttribution={["Weather & air quality: Open-Meteo.com (CC BY 4.0)", "Routes & map: Amazon Location Service"]} />
       {children}
     </Map>
   );

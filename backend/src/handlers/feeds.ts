@@ -62,6 +62,6 @@ export const handler = async () => {
     const prev = await getFeedStatus();
     await putFeedStatus({ ...(prev ?? {}), ok: false, lastError: `${new Date().toISOString()} ${String(err)}` });
   } finally {
-    metrics.publishStoredMetrics();
+    if (metrics.hasStoredMetrics()) metrics.publishStoredMetrics();
   }
 };

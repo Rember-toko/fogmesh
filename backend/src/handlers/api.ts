@@ -222,6 +222,6 @@ export const handler = async (e: APIGatewayProxyEventV2): Promise<APIGatewayProx
     logger.error("unhandled", { err: String(err), stack: (err as Error).stack, path });
     return json(500, { error: "internal error" });
   } finally {
-    metrics.publishStoredMetrics();
+    if (metrics.hasStoredMetrics()) metrics.publishStoredMetrics();
   }
 };
