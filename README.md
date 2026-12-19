@@ -17,6 +17,8 @@ synthetic nights across many random seeds to compare *with* vs *without* FogMesh
 | Screen | For | What it shows |
 |---|---|---|
 | **Drive** (`/drive`, installable PWA) | the driver | full-screen warning banner + voice, one-tap *Fog / Smog / Clear* reports (with measured tap-to-map latency), route alternatives scored live |
+| **Routes** (`/routes`) | driver / planner | the route optimiser: least fog-and-smog route now and over the next 6 h of departures, risk-km, low-visibility km, worst stretch, PM2.5 exposure, confidence, and a log of every time the recommendation changed (with optional voice) |
+| **Vision** (`/vision`) | driver | on-device object detection (D-FINE, a DETR-family detector) on dashcam clips, the phone camera or an upload: boxes for vehicles, people, animals and potholes, a synthetic fog slider, and confirmed hazards in the driving path reported to the map |
 | **Operations** (`/ops`) | highway operator / judge | live H3 map coloured by severity (opacity = confidence), vehicles, REAL/SIM/ENV filters, system health, warning + observation feeds, one-click demo |
 | **Scenarios** (`/scenarios`) | planner | knobs → Step Functions fans out N seeds × fleet sizes → with-vs-without charts (mean ± sd) and a replay vs synthetic truth |
 
@@ -64,12 +66,12 @@ flowchart LR
 **Region:** `ap-south-1` (Mumbai), close to the users, with data kept in India.
 
 ## How the fusion works (`backend/src/model.ts`)
-- **Grid:** H3 resolution 8 (about 0.74 km² per hex). The corridor is 1,550 cells: the three route alternatives plus a one-hex ribbon on each side.
+- **Grid:** H3 resolution 8 (about 0.74 km² per hex). The corridor is 2,309 cells: the four route alternatives plus a one-hex ribbon on each side.
 - **Vehicle evidence** is stored per cell and per source as exponentially decayed accumulators, `S = Σ wᵢ·vᵢ·e^(−Δt/τ)` and `W = Σ wᵢ·e^(−Δt/τ)`.
   - The visibility estimate is `S/W`, and the confidence is `1 − e^(−W/1.5)`.
   - Fog uses `τ = 20 min`.
   - Weights: a one-tap report counts 1.0. A camera proxy counts 0.3 by day and **0.1 at night**, because cameras are unreliable in the dark.
-- **Environmental readings** are Open-Meteo per sample point, with 27 points about 15 km apart.
+- **Environmental readings** are Open-Meteo per sample point, with 40 points about 15 km apart, plus an 8-hour hourly forecast per point for the route optimiser.
   - Regional PM2.5 decays with `τ = 3 h`, because smog is regional and lasts for hours.
   - Model visibility enters the fusion with a low weight (0.35).
 - **Read-time fusion** combines whichever sources are selected (REAL, SIM or ENV), so the dashboard filter re-fuses the map instead of just hiding dots.
@@ -81,6 +83,48 @@ flowchart LR
 - **Routing:** `cost = travel_min + λ₁·visibility_risk_km + λ₂·exposure_index`.
   - Safety first uses λ₁ = 10, λ₂ = 0.5. Health first uses λ₁ = 3, λ₂ = 3. With λ₁ = 10, about 4 km of confirmed severe fog adds roughly 40 minutes, so Safety first avoids a known fog bank even when that road is 15 minutes faster.
   - The exposure index is relative. It is not a health outcome.
+
+## Route optimiser (`backend/src/optimiser.ts`)
+For each of the four routes and each departure time from now to +6 h, the optimiser walks the route cell by cell and
+looks up the forecast **at the hour the car would reach that cell**:
+- **Fog risk per cell** = max(forecast visibility risk, 0.8 × fog-formation likelihood). Fog formation combines a small
+  dew-point spread, high humidity, calm wind and night-time (19:00–09:00 IST), so it can flag fog before visibility drops.
+- **Live crowd risk** from the fused hazard map, decayed with time to arrival (e^(−minutes/20)): a fog bank reported now
+  matters for a car arriving in 10 minutes, much less for one arriving in 2 hours.
+- **Cost** = expected minutes (slowed to 45 km/h in risky stretches) + λ₁ × risk-km + λ₂ × PM2.5 exposure + road hazards
+  from the Vision page. *Safety first* weights fog (λ₁ 10, λ₂ 0.5); *Health first* weights smog (λ₁ 3, λ₂ 3).
+- The best route and best departure are recomputed on every request (the page refreshes every 30 s). When the
+  recommendation changes it is logged with the reason, shown, and optionally spoken.
+
+The scoring is a transparent heuristic, not a trained model. Every metric is shown so a driver can disagree with it.
+
+## On-device vision (`web/src/vision/`)
+- **Models:** [D-FINE](https://github.com/Peterande/D-FINE) nano (Apache-2.0), a real-time DETR-family detector,
+  exported to ONNX: the COCO model for road users, and a pothole model fine-tuned by us (`ml/pothole/train.py`).
+- **Runtime:** ONNX Runtime Web in a Web Worker. It benchmarks WebGPU and multi-threaded WASM on the device and keeps
+  the faster one. The page is cross-origin isolated (COOP/COEP headers) so WASM can use threads. No frame leaves the device.
+- **Speed** (laptop, Edge, integrated GPU, 512 px "Balanced"): about 220 ms per frame, 4–5 fps. "Fast" (416 px) is quicker; "Sharp" (640 px) is more accurate.
+- **Hazards:** potholes, animals and people inside the driving-path wedge must persist for 3 frames before an alert.
+  With *Report to hazard map* on, confirmed hazards are posted to `POST /api/road-hazards` (6-hour TTL), shown on
+  Operations and Routes, and counted by the optimiser. Reports are `real` only from the live camera with GPS; sample clips report `sim`.
+- **WebGPU fixes:** `ml/tools/webgpu_fix.py` rewrites two ops that ONNX Runtime's WebGPU backend rejects (MaxPool
+  `ceil_mode` and a 1-D MatMul), checked against the original model (max output difference 5e-6).
+
+**Pothole model** (fine-tuned D-FINE nano, 40 epochs on an RTX 3050 laptop GPU, 600 train / 65 held-out images from
+the MakeML Potholes dataset, synthetic fog augmentation):
+
+| Held-out set (66 images) | mAP50 | mAP50-95 |
+|---|---|---|
+| Clear | 0.79 | 0.54 |
+| Synthetic fog, light (0.3) | 0.79 | 0.53 |
+| Synthetic fog, heavy (0.5) | 0.76 | 0.51 |
+
+Scored on the exported ONNX file with the browser's own preprocessing (`ml/pothole/eval_onnx.py`, matching PyTorch within 0.002).
+Full numbers: [`ml/pothole/results.json`](ml/pothole/results.json). Synthetic fog only, not yet tested on real foggy roads.
+
+Reproduce: download the Kaggle dataset, then `DATA=<dir> EPOCHS=40 BATCH=4 py ml/pothole/train.py` (about 47 min on a 4 GB laptop GPU),
+`py ml/tools/webgpu_fix.py ml/pothole/out/pothole.onnx web/public/models/pothole-dfine-n.onnx`, and check it with
+`DATA=<dir> py ml/pothole/eval_onnx.py web/public/models/pothole-dfine-n.onnx`.
 
 ## Scenario engine (`backend/src/sim.ts`), SIMULATED
 - **Synthetic world:** patchy fog banks that grow, hold and fade (random position, width and density per seed), plus a regional smog field.
@@ -136,6 +180,18 @@ FOGMESH_URL=http://localhost:8787 npm run dev -w web     # UI on http://localhos
 - Open-Meteo is still called for real. Set `FOGMESH_OFFLINE=1` to skip it.
 - Local mode is for development and as a demo fallback. Latency numbers from it are not AWS numbers.
 
+### Backup deployment on Cloudflare (free plan)
+In case the AWS account is not fully active on demo day, the same app also runs on Cloudflare's free plan:
+https://fogmesh.shelf-inventory.workers.dev
+```bash
+cd cloudflare && npm run deploy     # builds web/, then wrangler deploy
+```
+- The web build is served as static assets. `/api/*` goes to one SQLite-backed **Durable Object** (`cloudflare/src/twin.ts`)
+  that runs the **same Lambda handlers** with the local-mode stand-ins, persisting the table to Durable Object storage.
+- A Workers cron pulls Open-Meteo every 15 minutes. Scenarios run in Durable Object alarms, two runs per alarm.
+- The map falls back to OpenFreeMap tiles (no Amazon Location key), and the routes are still the Amazon Location ones in `data/`.
+- **The AWS deployment is the submission.** The hackathon requires AWS hosting, so this mirror exists only as a fallback and is labelled as such.
+
 ### Load and latency benchmark
 ```bash
 npx tsx scripts/loadtest.mts <SiteUrl> --users 20 --seconds 60
@@ -168,7 +224,11 @@ backend/src/corridor.ts   corridor geometry + route scoring
 backend/src/warnings.ts   hazard-specific warnings ahead of a driver
 backend/src/sim.ts        scenario engine + aggregation
 backend/src/handlers/     Lambda entry points (api, fuse, feeds, scenario, demo, static)
+backend/src/optimiser.ts  departure-time route optimiser (pure)
 backend/local/            local mode: same handlers, in-process AWS stand-ins
+cloudflare/               backup deployment: Worker + Durable Object running the same handlers
+ml/                       pothole fine-tuning + ONNX WebGPU fixes
+web/src/vision/           on-device detector (ONNX Runtime Web worker)
 infra/                    AWS CDK (TypeScript) stack
 web/                      React + MapLibre + deck.gl PWA
 scripts/                  data prep, precompute, deploy, load test

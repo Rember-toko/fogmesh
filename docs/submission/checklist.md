@@ -7,10 +7,16 @@
 - [ ] Ops → Env feed shows **OK**, updated within 15 minutes.
 - [ ] Drive → tap **Fog** → the toast shows "On the shared map in … s" → the cell appears on Ops.
 - [ ] Ops → **Run demo** → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
+- [ ] Routes → a recommended route with a "why" line and the When-to-leave chart; Safety/Health flip works.
+- [ ] Vision → City clip shows boxes within about 20 s; Potholes source shows pothole boxes; the HUD shows WASM ×N or WebGPU.
 - [ ] Scenarios → run 20 seeds × 4 fleets → SUCCEEDED, and the charts plus replay load from `/results/…`.
 - [ ] If the dashboard was added: it shows data, and no alarms are in ALARM except feed alarms waiting for their first data.
 - [x] Load test run against the deployed stack; table in the README under "Benchmarks". Run `POST /api/demo/reset` before recording.
 - [ ] Check spend in Billing and the budget email. The expected total is a few dollars at most.
+
+## Backup (Cloudflare, only if AWS fails on the day)
+- [x] `cd cloudflare && npm run deploy` → https://fogmesh.shelf-inventory.workers.dev serves the same app (health, demo, scenarios, optimiser, vision checked).
+- [ ] If used: say so in the writeup. The rules require AWS hosting, so the AWS URL stays the primary link.
 
 ## Repo
 - [ ] Commit author is your real names or GitHub noreply emails, not the placeholder "FogMesh Team".
@@ -18,7 +24,7 @@
 - [ ] README: live URL, video link and benchmark table filled in. Remove the "pending" notes.
 - [ ] `git grep -n -i "secret\|password\|AKIA"` finds nothing. `web/public/config.json` is not committed.
 - [ ] Public GitHub repo created and pushed, with the MIT licence visible.
-- [ ] CREDITS.md lists the AI tools used: Claude Code with Claude Opus 5.5.
+- [ ] CREDITS.md lists the AI tools used: Claude Code with Claude Opus 5.5, and Codex CLI for review.
 
 ## Video and writeup
 - [ ] Recorded from the deployed site, following `docs/submission/video-script.md`. Under 3:00.

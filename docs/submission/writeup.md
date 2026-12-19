@@ -14,13 +14,22 @@
   - A corridor operations desk, who needs to see where the fog is now and how confident the picture is.
 
 ## What we built
-FogMesh is a live digital twin of fog and smog for three real Delhi–Agra routes. It is indexed on 1,550 H3 hexagons (resolution 8, about 0.7 km²).
+FogMesh is a live digital twin of fog and smog for four real Delhi–Agra routes. It is indexed on 2,309 H3 hexagons (resolution 8, about 0.7 km²).
 
 - **Driver PWA (Drive):** installable and mobile-first.
   - It follows your GPS position along the route.
   - It warns you, by voice and vibration, of fog or smog in the next 12 km. The advice depends on the hazard: slow down and use low beams for fog; recirculate air for smog.
   - One-tap reports: Fog, Smoke/smog or Clear. Each report shows its own tap-to-map time.
-  - It ranks the three routes under a **Safety first** or **Health first** profile.
+  - It ranks the four routes under a **Safety first** or **Health first** profile.
+- **Route optimiser (Routes):** picks the route with the least fog and smog, now and for every departure over the next 6 hours.
+  - Each cell is scored with the forecast *for the hour you would reach it* (visibility, plus a fog-formation signal from dew-point spread, humidity, calm wind and night), plus live crowd reports that fade with time to arrival.
+  - It shows expected time, risk-km, low-visibility km, the worst stretch, PM2.5 exposure, road hazards and confidence per route, and when it is best to leave.
+  - Whenever the recommendation changes, it says why, logs it, and can speak it.
+- **On-device vision (Vision):** a DETR-family detector (D-FINE nano) runs in the browser on dashcam clips, the phone camera or an upload.
+  - Boxes for cars, two-wheelers, buses, trucks, people, animals and potholes, at about 4–5 frames per second on a laptop, with no frame leaving the device.
+  - The pothole model is our own fine-tune (D-FINE nano on 600 public pothole photos, with synthetic fog augmentation): mAP50 0.79 on 66 held-out photos, 0.76 under heavy synthetic fog. Not yet tested on real foggy roads.
+  - Potholes, animals and people in the driving path that persist for 3 frames raise an alert and can be reported to the shared map, where the optimiser counts them.
+  - A fog slider shows how detection degrades as visibility drops, which is why FogMesh also asks drivers what they see.
 - **Operations dashboard:**
   - A live hex map coloured by severity, with opacity showing confidence. A hazard-type view is also available.
   - A vehicle layer, warning and observation feeds, and system health (feed age, queue depth, API latency).
@@ -33,7 +42,7 @@ FogMesh is a live digital twin of fog and smog for three real Delhi–Agra route
 
 **How the fusion works:**
 - Each hexagon keeps decaying evidence per source. Reports fade with a 20-minute time constant for fog and 3 hours for smog.
-- Open-Meteo weather and CAMS PM2.5 for 27 sample points act as a weak prior.
+- Open-Meteo weather and CAMS PM2.5 for 40 sample points act as a weak prior. An 8-hour hourly forecast per point feeds the route optimiser.
 - The map shows an estimate *and* a confidence for each cell.
 - Hazard types come from transparent rules, not a trained classifier, and the UI says so.
 
@@ -70,11 +79,14 @@ Everything runs serverless in `ap-south-1` (Mumbai) and is deployed with one AWS
 
 ## AI tools used
 - **Claude Code** (Anthropic, model Claude Opus 5.5) helped with planning, code, tests, infrastructure and docs. We reviewed and ran everything it produced.
+- **OpenAI Codex CLI** gave a second-opinion code review.
 - The product itself does not call an LLM.
 
 ## Third-party data and libraries
 - **Data:**
   - Open-Meteo weather and air quality, licensed CC BY 4.0, used non-commercially and credited on the map.
   - Routes and map tiles from Amazon Location Service.
-- **Libraries:** h3-js, MapLibre GL JS, deck.gl, React, Recharts, Vite and AWS Powertools for Lambda. All are open source.
+  - Pothole photos: MakeML Potholes dataset (DbCL v1.0). Sample dashcam clips from Wikimedia Commons (CC0, CC BY 2.0, CC BY-SA 4.0), credited on screen.
+- **Models:** D-FINE nano (Apache-2.0) and its ONNX export by onnx-community; ONNX Runtime Web (MIT).
+- **Libraries:** ONNX Runtime Web, h3-js, MapLibre GL JS, deck.gl, React, Recharts, Vite and AWS Powertools for Lambda. All are open source.
 - Full list and licences: [CREDITS.md](../../CREDITS.md). Our code is MIT-licensed.
