@@ -3,7 +3,7 @@
 ## Deploy and verify (AWS)
 - [x] `bash scripts/deploy.sh` deploys the stack and the Amplify site: https://main.d1rfgvkfz9rlof.amplifyapp.com (API Gateway URL https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com still works). No bootstrap, CloudFront or SSM needed.
 - [ ] Bedrock: `aws bedrock-runtime converse --region ap-south-1 --model-id in.anthropic.claude-haiku-5-5 ...` works (on 19 Dec it returned "Operation not allowed"). Then Routes shows "Written by Amazon Bedrock".
-- [ ] Optional, once CloudWatch is enabled on the account (`aws cloudwatch describe-alarms` works): re-run `bash scripts/deploy.sh` to add the alarms and the `FogMesh` dashboard.
+- [ ] Optional, once CloudWatch is enabled on the account (`aws cloudwatch describe-alarms` works; on 19 Dec it still said `OptInRequired`): re-run `bash scripts/deploy.sh` to add the alarms and the `FogMesh` dashboard.
 - [ ] Open SiteUrl on a phone. The Amazon Location basemap loads, not the plain dark fallback.
 - [ ] Live map → Env feed shows **OK**, updated within 30 minutes. Check both cities with the top-bar switch.
 - [ ] Drive → tap **Fog** → the toast shows "On the shared map in … s" → the cell appears on Ops.

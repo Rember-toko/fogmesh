@@ -261,8 +261,18 @@ are in [docs/EFFICIENCY.md](docs/EFFICIENCY.md). The runbook and deployment log 
 
 ## How we built it
 We built and tested everything locally first (`npm run local` runs every Lambda handler against in-memory stand-ins),
-then deployed to AWS and pushed to this repository only what worked end to end. AI coding assistants were used during
-development; they are listed in [CREDITS.md](CREDITS.md).
+then deployed to AWS and pushed to this repository only what worked end to end.
+
+**AI tools used** (listed as the hackathon rules require): AI coding assistants, Claude Code and OpenAI Codex CLI, were
+used during development. We reviewed and ran everything.
+
+**Third-party code and data** (full table with links and licences in [CREDITS.md](CREDITS.md); every licence allows this use):
+- Data: Open-Meteo forecast and air-quality APIs (CC BY 4.0); OpenStreetMap via OpenFreeMap/OpenMapTiles (ODbL);
+  Amazon Location Service routes and maps; Wikimedia Commons road videos (CC0, CC BY 2.0, CC BY-SA 4.0; credited on screen);
+  MakeML potholes dataset via Kaggle (DbCL v1.0).
+- Model: D-FINE nano object detector and its ONNX export (Apache-2.0).
+- Libraries: React, React Router, deck.gl, react-map-gl, MapLibre GL JS, h3-js, Recharts, ONNX Runtime Web,
+  Powertools for AWS Lambda, AWS SDK v3 and AWS CDK (MIT, BSD-3-Clause or Apache-2.0).
 
 Bedrock status at submission time: the advisory code, IAM policy and inference-profile ID are deployed, but our new
 account was still restricted for model invocation (`Operation not allowed`), so the live site shows the rule-based

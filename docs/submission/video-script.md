@@ -8,7 +8,7 @@
   2. Live map page.
   3. Plan page and Cameras page (let Cameras finish loading its models first).
   4. What-if page.
-  5. AWS console: CloudWatch dashboard `FogMesh` if enabled, otherwise Lambda → FuseFn → Monitor.
+  5. AWS console: Lambda → Functions list (the FogMesh functions), then Amplify → fogmesh → deployments. (CloudWatch is not available on our Free-plan account, so don't open it.)
   6. AWS console: Step Functions execution list.
   7. AWS console: DynamoDB table `FogMesh`, explore items.
 - **2 minutes before recording:** press **Reset** in the Demo card. Start one scenario run (20 seeds × 4 fleets) so that a finished execution exists for shot 8.
@@ -24,7 +24,7 @@
 | 5 | 1:12–1:37 | Switch the top bar to **Bengaluru** (run its demo on Ops a minute earlier). **Plan**, trip Electronic City ↔ Whitefield: small fog hexes over Bellandur, "Take this route: Koramangala + Old Airport Road", the advisory, route bars, **When to leave**. Flip **Avoid fog ↔ Avoid smog**. | "The same twin runs a whole city. In Bengaluru, lake fog over Bellandur closes in on the Outer Ring Road. The routing dashboard compares every route for every departure over the next six hours, picks the one that avoids the fog, says why in plain words, and tells you when it's best to leave." |
 | 6 | 1:37–2:00 | **Cameras** page on the Hebbal camera feed (SAMPLE FEED badge): boxes on cars and people. Switch to **Potholes**: red pothole boxes and the alert. Drag **Add fog** up and watch detections thin out. | "Vision runs a DETR-style detector in the browser: vehicles, people, animals, and potholes from a model we fine-tuned. Nothing leaves the device. Add fog, and detections fade, which is exactly why FogMesh also asks drivers." |
 | 7 | 2:00–2:25 | **What-if** page: the three charts, then press play on the replay and flip **FogMesh map ↔ Synthetic truth**. | "Does it help? The scenario engine runs hundreds of synthetic nights in parallel with the same fusion code. With 40 cars, FogMesh caught 97% of fog banks; the weather model alone caught none, by design. These are simulated results, and the screen says so." |
-| 8 | 2:25–2:45 | AWS console, three quick cuts: the Step Functions execution graph (Map state, all green); the fuse Lambda's Monitor tab or log group (CloudWatch dashboard if enabled); DynamoDB items (`CELL#live` and a `VEH` item with its TTL). | "It all runs on AWS in Mumbai: Amplify hosts the app, Step Functions runs the scenarios, Lambda and CloudWatch for the live pipeline, and DynamoDB for the twin, with short TTLs so we never store anyone's trip." |
+| 8 | 2:25–2:45 | AWS console, three quick cuts: the Step Functions execution graph (Map state, all green); the Lambda functions list and the Amplify deployment history; DynamoDB items (`CELL#live` and a `VEH` item with its TTL). | "It all runs on AWS in Mumbai: Amplify hosts the app, Step Functions runs the scenarios, Lambda and CloudWatch for the live pipeline, and DynamoDB for the twin, with short TTLs so we never store anyone's trip." |
 | 9 | 2:45–2:52 | Architecture diagram from the README, then the end card: repo URL, "Built with AWS CDK · Open-Meteo CC BY 4.0 · Amazon Location Service · D-FINE (Apache-2.0)". | "FogMesh: see the fog before you drive into it. Thanks for watching." |
 
 **Word count check:** the voice-over is about 390 words, about 2:45 at 140 words a minute. Speak briskly, or drop the last sentence of shot 3 if you run long.
