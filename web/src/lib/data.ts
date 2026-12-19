@@ -1,15 +1,12 @@
-import corridor from "../../../backend/src/data/corridor.json";
+import { ALL_ROUTES, ALL_SAMPLE_POINTS, REGIONS } from "./region";
+export type { RouteDef } from "./region";
 
 export type HazardType = "unknown" | "clear" | "haze" | "fog" | "smog" | "mixed";
 export const TYPES: HazardType[] = ["unknown", "clear", "haze", "fog", "smog", "mixed"];
 
-export interface RouteDef { id: string; name: string; roadLabel: string; distanceKm: number; durationMin: number; coords: [number, number][]; cells: { cell: string; km: number }[] }
-export const ROUTES = corridor.routes as unknown as RouteDef[];
-export const SAMPLE_POINTS = corridor.samplePoints as { lng: number; lat: number }[];
-export const ORIGIN = corridor.origin;
-export const DESTINATION = corridor.destination;
-
-export const VIEW = { longitude: 77.62, latitude: 27.92, zoom: 7.6 };
+export const ROUTES = ALL_ROUTES;
+export const SAMPLE_POINTS = ALL_SAMPLE_POINTS;
+export const VIEW = REGIONS[0].view;
 
 export interface HazardCell {
   cell: string; severity: number; confidence: number; type: HazardType;

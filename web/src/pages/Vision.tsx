@@ -1,18 +1,33 @@
 import { useEffect, useRef, useState } from "react";
+import { useRegion, routeById } from "../lib/region";
 import { Icon } from "../components/Icon";
 import { Segmented, Switch, SourceTag } from "../components/ui";
 import { post } from "../lib/api";
 import { loadConfig } from "../lib/config";
-import { ROUTES } from "../lib/data";
 import { GROUP_STYLE, MODEL_INFO, modelSpecs } from "../vision/models";
 import type { Det, WorkerOut } from "../vision/types";
 
-type SourceId = "city" | "highway" | "fog" | "potholes" | "camera" | "upload";
-const CLIPS: Record<"city" | "highway" | "fog", { src: string; label: string; credit: string }> = {
-  city: { src: "/samples/city-dashcam.mp4", label: "City dashcam", credit: "“Dashcam Recording (urban)” by Fernost, Wikimedia Commons, CC0" },
-  highway: { src: "/samples/highway-dashcam.mp4", label: "Highway", credit: "“Dash cam footage on U.S. 97 at Lava Butte”, Oregon DOT, Wikimedia Commons, CC BY 2.0" },
-  fog: { src: "/samples/motorway-fog.mp4", label: "Motorway in fog", credit: "“Transmission Gully Motorway driving in fog” by Panamitsu, Wikimedia Commons, CC BY-SA 4.0" },
-};
+type SourceId = string; // a feed id, or "potholes" | "camera" | "upload"
+/** Example camera feeds: openly licensed recordings played on a loop as if they were live cameras (prototype).
+ *  Each has a map position, so a confirmed hazard is reported where that camera is (tagged SIM). */
+interface Feed { id: string; region: string; name: string; place: string; kind: "Traffic camera" | "Dashcam"; src: string; credit: string; lat: number; lng: number; standIn?: boolean }
+const FEEDS: Feed[] = [
+  { id: "blr-hebbal-day", region: "bangalore", name: "Hebbal · Bellary Road", place: "NH-44 towards the airport", kind: "Traffic camera", src: "/samples/blr-hebbal-day.mp4", lat: 13.0358, lng: 77.5970,
+    credit: "“Hebbal Road, Bangalore (2025) 01” by Gpkp, Wikimedia Commons, CC BY-SA 4.0 (trimmed, re-encoded)" },
+  { id: "blr-hebbal-dusk", region: "bangalore", name: "Hebbal · evening", place: "Bellary Road at dusk", kind: "Traffic camera", src: "/samples/blr-hebbal-dusk.mp4", lat: 13.0330, lng: 77.5935,
+    credit: "“Hebbal Road, Bangalore (2025) 03” by Gpkp, Wikimedia Commons, CC BY-SA 4.0 (trimmed, re-encoded)" },
+  { id: "blr-bsk-bus", region: "bangalore", name: "Banashankari · bus terminal", place: "South Bengaluru", kind: "Traffic camera", src: "/samples/blr-banashankari-bus.mp4", lat: 12.9183, lng: 77.5733,
+    credit: "“Banashankari traffic circle, Banashankari, Bangalore (2024) 01” by Gpkp, Wikimedia Commons, CC BY-SA 4.0 (trimmed, re-encoded)" },
+  { id: "blr-bsk-junction", region: "bangalore", name: "Banashankari · junction", place: "South Bengaluru", kind: "Traffic camera", src: "/samples/blr-banashankari-junction.mp4", lat: 12.9190, lng: 77.5745,
+    credit: "“Banashankari traffic circle, Banashankari, Bangalore (2024) 02” by Gpkp, Wikimedia Commons, CC BY-SA 4.0 (trimmed, re-encoded)" },
+  { id: "da-fog", region: "delhi-agra", name: "Expressway in fog", place: "Stand-in clip (not filmed in India)", kind: "Dashcam", src: "/samples/motorway-fog.mp4", lat: 0, lng: 0, standIn: true,
+    credit: "“Transmission Gully Motorway driving in fog” by Panamitsu, Wikimedia Commons, CC BY-SA 4.0" },
+  { id: "da-highway", region: "delhi-agra", name: "Highway", place: "Stand-in clip (not filmed in India)", kind: "Dashcam", src: "/samples/highway-dashcam.mp4", lat: 0, lng: 0, standIn: true,
+    credit: "“Dash cam footage on U.S. 97 at Lava Butte”, Oregon DOT, Wikimedia Commons, CC BY 2.0" },
+  { id: "da-city", region: "delhi-agra", name: "Town traffic", place: "Stand-in clip (not filmed in India)", kind: "Dashcam", src: "/samples/city-dashcam.mp4", lat: 0, lng: 0, standIn: true,
+    credit: "“Dashcam Recording (urban)” by Fernost, Wikimedia Commons, CC0" },
+];
+const feedById = (id: string) => FEEDS.find((f) => f.id === id);
 const PHOTOS = Array.from({ length: 12 }, (_, i) => `/samples/potholes/p${String(i + 1).padStart(2, "0")}.jpg`);
 const HAZARD_KIND: Record<string, "pothole" | "animal" | "obstacle" | undefined> = { pothole: "pothole", animal: "animal", person: "obstacle" };
 const HAZARD_TEXT = { pothole: "Pothole ahead", animal: "Animal on the road", obstacle: "Person in your path" };
@@ -24,15 +39,25 @@ function inPath(b: Det["box"]) {
   return bottom > 0.55 && Math.abs(cx - 0.5) < Math.max(0.12, half);
 }
 
-/** Demo position for reports from sample footage: km 72 of the Yamuna Expressway, as in the live demo. */
-function demoPosition() {
-  const r = ROUTES.find((x) => x.id === "r0")!;
-  const c = r.coords[Math.floor(r.coords.length * 0.34)];
+/** Where a report from this source is placed: the feed's camera, else a point on the city's demo route (the demo fog bank). */
+function demoPosition(src: SourceId, regionId: string, demoRouteId: string) {
+  const f = feedById(src);
+  if (f && !f.standIn) return { lat: f.lat, lng: f.lng };
+  const r = routeById(demoRouteId)!;
+  const c = r.coords[Math.floor(r.coords.length * (regionId === "delhi-agra" ? 0.34 : 0.45))];
   return { lat: c[1], lng: c[0] };
 }
+const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export default function Vision() {
-  const [source, setSource] = useState<SourceId>("city");
+  const region = useRegion();
+  const feeds = FEEDS.filter((f) => f.region === region.id);
+  const [source, setSource] = useState<SourceId>(feeds[0]?.id ?? "potholes");
+  // Switching city switches to that city's first camera.
+  useEffect(() => { const f = feedById(source); if (f && f.region !== region.id) setSource(feeds[0]?.id ?? "potholes"); }, [region.id]);
+  const [now, setNow] = useState(clock());
+  useEffect(() => { const id = setInterval(() => setNow(clock()), 1000); return () => clearInterval(id); }, []);
+  const regionRef = useRef(region); regionRef.current = region;
   const [useRoad, setUseRoad] = useState(true);
   const [usePothole, setUsePothole] = useState(true);
   const [threshold, setThreshold] = useState(0.4);
@@ -127,7 +152,7 @@ export default function Vision() {
 
   async function sendReport(kind: string, confidence: number, src: SourceId) {
     // Live camera + GPS is REAL; sample footage, photos and uploads are tagged SIM at a demo position.
-    let pos = demoPosition(), source: "real" | "sim" = "sim";
+    let pos = demoPosition(src, regionRef.current.id, regionRef.current.demo.routeId), source: "real" | "sim" = "sim";
     if (src === "camera" && navigator.geolocation) {
       try {
         const p = await new Promise<GeolocationPosition>((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 4000, maximumAge: 10_000 }));
@@ -157,8 +182,8 @@ export default function Vision() {
         .catch((e) => live && setCamError(e?.name === "NotAllowedError" ? "Camera permission was denied." : "No camera available."));
     } else if (source === "upload") {
       if (uploadUrl) { v.srcObject = null; v.src = uploadUrl; v.play().catch(() => {}); }
-    } else if (source !== "potholes") {
-      v.srcObject = null; v.src = CLIPS[source].src; v.loop = true; v.play().catch(() => {});
+    } else if (feedById(source)) {
+      v.srcObject = null; v.src = feedById(source)!.src; v.loop = true; v.play().catch(() => {});
     } else {
       v.pause();
     }
@@ -207,7 +232,7 @@ export default function Vision() {
 
   const ready = state.phase === "ready";
   const counts = Object.entries(stats.counts).sort((a, b) => b[1] - a[1]);
-  const clip = source in CLIPS ? CLIPS[source as keyof typeof CLIPS] : null;
+  const clip = feedById(source) ?? null;
 
   return (
     <main className="vision">
@@ -220,6 +245,13 @@ export default function Vision() {
             <div className="stage-alert glass" role="alert">
               <span className="glyph g-hazard"><Icon name="warn" size={20} /></span>
               <div><div className="alert-title">{HAZARD_TEXT[alert.kind]}</div><div className="secondary small">{Math.round(alert.score * 100)}% confidence · confirmed over 3 frames</div></div>
+            </div>
+          )}
+          {clip && (
+            <div className="cam-badge">
+              <span className="cam-live"><i /> SAMPLE FEED</span>
+              <span className="cam-name">{clip.name}</span>
+              <span className="cam-time">{now}</span>
             </div>
           )}
           <div className="stage-hud">
@@ -237,7 +269,7 @@ export default function Vision() {
           {source === "upload" && !uploadUrl && <div className="stage-loading">Choose a dashcam video in the panel.</div>}
         </div>
         <p className="fineprint stage-credit">
-          {clip ? clip.credit : source === "potholes" ? "Held-out pothole photos (not used in training): MakeML Potholes dataset, DbCL v1.0." : source === "camera" ? "Frames stay on this device; nothing is uploaded." : "Your video stays on this device."}
+          {clip ? <>{clip.credit}{clip.standIn ? " · stand-in footage" : ""}</> : source === "potholes" ? "Held-out pothole photos (not used in training): MakeML Potholes dataset, DbCL v1.0." : source === "camera" ? "Frames stay on this device; nothing is uploaded." : "Your video stays on this device."}
           {" · "}Detection runs in your browser with ONNX Runtime Web.
         </p>
       </section>
@@ -249,9 +281,24 @@ export default function Vision() {
         </div>
 
         <div className="group">
-          <div className="group-title">Source</div>
+          <div className="group-title">Live cameras · {region.name} <span className="proto-pill">prototype</span></div>
+          <ul className="feed-list">
+            {feeds.map((f) => (
+              <li key={f.id}>
+                <button className={`feed-btn ${source === f.id ? "on" : ""}`} onClick={() => setSource(f.id)} aria-pressed={source === f.id}>
+                  <span className="feed-dot" aria-hidden />
+                  <span className="feed-main"><b>{f.name}</b><span className="li-sub">{f.kind} · {f.place}</span></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="secondary small">Recorded clips replayed as live feeds, so you can try the detector on real {region.id === "bangalore" ? "Bengaluru" : "road"} traffic.</p>
+        </div>
+
+        <div className="group">
+          <div className="group-title">Your own</div>
           <div className="source-grid">
-            {([["city", "City", "car"], ["highway", "Highway", "route"], ["fog", "Fog", "fog"], ["potholes", "Potholes", "warn"], ["camera", "Camera", "location"], ["upload", "Upload", "play"]] as const).map(([id, label, icon]) => (
+            {([["potholes", "Potholes", "warn"], ["camera", "Camera", "camera"], ["upload", "Upload", "play"]] as const).map(([id, label, icon]) => (
               <button key={id} className={`source-btn ${source === id ? "on" : ""}`} onClick={() => setSource(id)} aria-pressed={source === id}>
                 <Icon name={icon} size={18} /><span>{label}</span>
               </button>

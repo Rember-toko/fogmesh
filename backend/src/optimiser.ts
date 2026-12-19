@@ -2,7 +2,7 @@
 // it through the hourly forecast: each cell is looked up at the time the car would actually reach it.
 // Inputs: Open-Meteo hourly forecast per sample point, the live fused crowd map, and reported road hazards.
 // Everything here is a transparent heuristic, not a validated model; the UI says so.
-import { ROUTES, PROFILES, Profile, CELL_TO_SP, RouteDef } from "./corridor.js";
+import { PROFILES, Profile, CELL_TO_SP, RouteDef, routesOf, DEFAULT_REGION } from "./corridor.js";
 import { FusedCell, visMetersToIdx, clamp01 } from "./model.js";
 
 export interface ForecastPoint {
@@ -23,7 +23,7 @@ export const DEPARTURES_H = [0, 1, 2, 3, 4, 5, 6];
 const CROWD_TAU_MIN = 20; // same e-folding time as fog evidence in the fusion model
 const MODEL_WEIGHT = 0.6; // model visibility is coarse (≈ 10 km grid); trust it less than confirmed reports
 const ROAD_HAZARD_MIN = 2; // penalty minutes per reported pothole/obstacle on the route
-const FOG_SPEED_KMH = 45, CLEAR_SPEED_KMH = 90;
+const FOG_SPEED_FACTOR = 0.5; // in dense fog drivers go about half their normal speed (highway 90 -> 45, city 30 -> 15)
 
 export interface Hour { visM: number | null; rh: number | null; dewC: number | null; tempC: number | null; windKmh: number | null; pm25: number | null }
 
@@ -89,7 +89,6 @@ export interface RouteMetrics {
 }
 
 const ANIMAL_VALID_MIN = 30; // an animal on the road is gone soon; potholes and obstacles last until their TTL
-const SLOW_MIN_PER_KM = 60 / FOG_SPEED_KMH - 60 / CLEAR_SPEED_KMH;
 
 function routeMetrics(r: RouteDef, departInH: number, now: number, profile: Profile, fc: Forecast | null,
   crowd: (cell: string) => FusedCell | undefined, hazardsByCell: Map<string, RoadHazard[]>): RouteMetrics {
@@ -123,8 +122,9 @@ function routeMetrics(r: RouteDef, departInH: number, now: number, profile: Prof
     risk += cr * kmPerCell;
     if (live >= modelRisk) crowdRisk += live * kmPerCell;
     if (cr >= 0.5) lowVis += kmPerCell;
-    const segMin = kmPerCell * (minPerKm + cr * SLOW_MIN_PER_KM);
-    extraMin += cr * kmPerCell * SLOW_MIN_PER_KM;
+    const slow = minPerKm * (1 / FOG_SPEED_FACTOR - 1); // extra minutes per km at full fog risk
+    const segMin = kmPerCell * (minPerKm + cr * slow);
+    extraMin += cr * kmPerCell * slow;
     ffMax = Math.max(ffMax, ff);
     if (h?.visM != null) worstVis = worstVis == null ? h.visM : Math.min(worstVis, h.visM);
     const pm = h?.pm25 ?? f?.pm25 ?? null;
@@ -174,13 +174,13 @@ export interface Optimisation {
   why: string;
 }
 
-export function optimise(profile: Profile, now: number, fc: Forecast | null, crowd: (cell: string) => FusedCell | undefined, hazards: RoadHazard[] = []): Optimisation {
+export function optimise(profile: Profile, now: number, fc: Forecast | null, crowd: (cell: string) => FusedCell | undefined, hazards: RoadHazard[] = [], routes: RouteDef[] = routesOf(DEFAULT_REGION)): Optimisation {
   const hazardsByCell = new Map<string, RoadHazard[]>();
   for (const h of hazards) {
     if (h.confidence < 0.5 || h.kind === "vehicle") continue; // vehicles move on; they are not a road hazard
     hazardsByCell.set(h.cell, [...(hazardsByCell.get(h.cell) ?? []), h]);
   }
-  const grid = DEPARTURES_H.map((d) => ROUTES.map((r) => routeMetrics(r, d, now, profile, fc, crowd, hazardsByCell)));
+  const grid = DEPARTURES_H.map((d) => routes.map((r) => routeMetrics(r, d, now, profile, fc, crowd, hazardsByCell)));
   const nowList = [...grid[0]].sort((a, b) => a.cost - b.cost);
   const byDeparture = grid.map((list, i) => {
     const b = [...list].sort((a, c) => a.cost - c.cost)[0];
@@ -211,10 +211,13 @@ export function explain(list: RouteMetrics[]): string {
   const [a, b] = list;
   if (!b) return `${a.name} is the only route.`;
   const parts: string[] = [];
-  if (b.worstStretch && b.riskKm - a.riskKm > 0.3) parts.push(`${causeText[b.worstStretch.cause]} on ${b.name} km ${b.worstStretch.fromKm}–${b.worstStretch.toKm}`);
+  const at = (w: { fromKm: number; toKm: number }) => (w.fromKm === w.toKm ? `near km ${w.fromKm}` : `km ${w.fromKm}–${w.toKm}`);
+  if (b.worstStretch && b.riskKm - a.riskKm > 0.3) parts.push(`${causeText[b.worstStretch.cause]} on ${b.name} ${at(b.worstStretch)}`);
+  else if (b.riskKm - a.riskKm > 0.05) parts.push(`less fog than ${b.name} (${a.riskKm.toFixed(1)} vs ${b.riskKm.toFixed(1)} km at risk)`);
   if (b.exposure - a.exposure > 0.5) parts.push(`${Math.round((1 - a.exposure / b.exposure) * 100)}% less smog exposure`);
   if (b.roadHazards > a.roadHazards) parts.push(`${b.roadHazards - a.roadHazards} more road hazard${b.roadHazards - a.roadHazards > 1 ? "s" : ""} reported on ${b.name}`);
   if (a.expectedMin < b.expectedMin - 2) parts.push(`${b.expectedMin - a.expectedMin} min faster`);
-  if (!parts.length) return `${a.name}: lowest combined cost (${a.cost} vs ${b.cost}).`;
+  else if (parts.length && a.expectedMin > b.expectedMin + 1) parts.push(`worth ${a.expectedMin - b.expectedMin} extra min`);
+  if (!parts.length) return `${a.name}: the best balance of time, fog and smog right now.`;
   return `${a.name}: ${parts.join("; ")}.`;
 }

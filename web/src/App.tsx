@@ -7,10 +7,12 @@ import Optimiser from "./pages/Optimiser";
 import Vision from "./pages/Vision";
 import { Icon } from "./components/Icon";
 import { ModeBadge } from "./components/ui";
+import { REGIONS, setRegion, useRegion } from "./lib/region";
 
 export default function App() {
   const { pathname } = useLocation();
   const page = (["drive", "routes", "vision", "ops", "scenarios"].find((p) => pathname.startsWith(`/${p}`)) ?? "home") as string;
+  const region = useRegion();
   return (
     <div className={`app page-${page}`}>
       <header className="bar">
@@ -25,7 +27,14 @@ export default function App() {
           <NavLink to="/ops"><Icon name="map" /><span>Operations</span></NavLink>
           <NavLink to="/scenarios"><Icon name="chart" /><span>Scenarios</span></NavLink>
         </nav>
-        <div className="bar-end">{page !== "home" && <ModeBadge mode={page === "scenarios" ? "scenario" : "live"} />}</div>
+        <div className="bar-end">
+          <div className="city-switch" role="radiogroup" aria-label="City">
+            {REGIONS.map((r) => (
+              <button key={r.id} role="radio" aria-checked={region.id === r.id} className={region.id === r.id ? "on" : ""} onClick={() => setRegion(r.id)}>{r.short}</button>
+            ))}
+          </div>
+          {page !== "home" && <ModeBadge mode={page === "scenarios" ? "scenario" : "live"} />}
+        </div>
       </header>
       <Routes>
         <Route path="/" element={<Home />} />

@@ -217,8 +217,19 @@ export async function noteRecommendation(profile: string, routeId: string, why: 
   await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk: "OPTCHG", sk: `${now}#${profile}`, ...change, ttl: ttlIn(6 * 3600) } }));
   return change;
 }
-export async function recommendationChanges(limit = 20) {
+export async function recommendationChanges(limit = 60) {
   const now = Math.floor(Date.now() / 1000);
   const items = await queryAll("OPTCHG", { ScanIndexForward: false, Limit: limit });
   return items.filter((i) => !i.ttl || i.ttl > now).map(({ pk, sk, ttl, ...c }) => c);
+}
+
+// ADV / <situation key>   cached plain-language advisory (Bedrock output), TTL 10 min
+export async function getAdvisory(key: string): Promise<{ text: string; source: "bedrock"; model: string } | null> {
+  const r = await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: "ADV", sk: key } }));
+  const it = r.Item;
+  if (!it || (it.ttl && it.ttl < Date.now() / 1000)) return null;
+  return { text: it.text, source: "bedrock", model: it.model };
+}
+export async function putAdvisory(key: string, a: { text: string; model: string }) {
+  await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk: "ADV", sk: key, text: a.text, model: a.model, ttl: ttlIn(600) } }));
 }

@@ -3,28 +3,34 @@ import { usePoll } from "../lib/usePoll";
 import { api } from "../lib/api";
 import { decodeCells } from "../lib/data";
 import { Icon } from "../components/Icon";
+import { useRegion } from "../lib/region";
 
 export default function Home() {
-  const h = usePoll(async () => decodeCells((await api<{ cells: any[] }>("/hazards")).cells), 15000);
+  const region = useRegion();
+  const city = region.id === "bangalore";
+  const h = usePoll(async () => decodeCells((await api<{ cells: any[] }>(`/hazards?region=${region.id}`)).cells), 15000, [region.id]);
   const fog = h.data?.filter((c) => c.type === "fog" || c.type === "mixed").length ?? null;
   const smog = h.data?.filter((c) => c.type === "smog" || c.type === "mixed").length ?? null;
   return (
     <div className="home">
       <section className="hero">
-        <div className="eyebrow">Delhi → Agra · winter nights</div>
+        <div className="eyebrow">{city ? "Bengaluru · morning fog and city smog" : "Delhi → Agra · winter nights"}</div>
         <h1>See the fog <em>before</em> you’re in it.</h1>
         <p className="lead">
-          Every car on the highway becomes a sensor. One-tap reports from drivers are fused with live weather and air-quality data
-          into a shared fog and smog map. The family behind you gets a warning, and a safer route, kilometres earlier.
+          {city
+            ? <>Every car on the road becomes a sensor. Driver reports, road cameras and live weather and air-quality data build one shared fog and smog map of the city, in small hexagons about 300 m across. Pick a trip and FogMesh tells you which way, and when, is clearest.</>
+            : <>Every car on the highway becomes a sensor. One-tap reports from drivers are fused with live weather and air-quality data
+              into a shared fog and smog map. The family behind you gets a warning, and a safer route, kilometres earlier.</>}
         </p>
         <div className="hero-ctas">
-          <Link className="btn btn-primary btn-lg" to="/drive">Start driving</Link>
-          <Link className="btn btn-tinted btn-lg" to="/ops">Operations map</Link>
+          <Link className="btn btn-primary btn-lg" to="/routes">Plan a trip</Link>
+          <Link className="btn btn-tinted btn-lg" to="/drive">Start driving</Link>
+          <Link className="btn btn-plain btn-lg" to="/ops">Operations map</Link>
           <Link className="btn btn-plain btn-lg" to="/scenarios">What-if scenarios <Icon name="chevron" size={16} /></Link>
         </div>
         <div className="live-strip" aria-live="polite">
           <span className="dot" />
-          {h.data ? <>Live now: {fog} fog cells · {smog} smog cells · {h.data.length} mapped hexes</> : h.error ? "API unreachable, retrying…" : "Connecting to the corridor…"}
+          {h.data ? <>Live now: {fog} fog cells · {smog} smog cells · {h.data.length} mapped hexes</> : h.error ? "API unreachable, retrying…" : "Connecting…"}
         </div>
       </section>
 
@@ -32,17 +38,17 @@ export default function Home() {
         <div className="card feature">
           <span className="glyph g-blue"><Icon name="location" /></span>
           <h3>Report</h3>
-          <p>Drivers tap <b>Fog</b>, <b>Smog</b> or <b>Clear</b>. Weather and PM2.5 feeds refresh every 15 minutes.</p>
+          <p>Drivers tap <b>Fog</b>, <b>Smog</b> or <b>Clear</b>; cameras spot potholes and obstacles. Weather and PM2.5 feeds refresh every 30 minutes.</p>
         </div>
         <div className="card feature">
           <span className="glyph g-fog"><Icon name="fog" /></span>
           <h3>Fuse</h3>
-          <p>Reports land in hexagons about 1 km across. Fog evidence fades in about 20 minutes and smog lasts for hours. Confidence grows as reports agree.</p>
+          <p>Reports land in hexagons ({city ? "about 300 m across in the city" : "about 1 km across on the highway"}). Fog evidence fades in about 20 minutes and smog lasts for hours. Confidence grows as reports agree.</p>
         </div>
         <div className="card feature">
           <span className="glyph g-clear"><Icon name="route" /></span>
           <h3>Warn and reroute</h3>
-          <p>Spoken alerts, specific to the hazard, for the next 12 km, plus routes ranked for <b>Safety first</b> or <b>Health first</b>.</p>
+          <p>Spoken alerts for the next {region.lookaheadKm} km, routes ranked to <b>avoid fog</b> or <b>avoid smog</b>, and the best time to leave, explained in plain words.</p>
         </div>
       </section>
 
@@ -57,7 +63,7 @@ export default function Home() {
       </section>
 
       <p className="built">
-        Built on AWS: CloudFront, S3, API Gateway, Lambda, SQS, DynamoDB, EventBridge Scheduler, Step Functions, Amazon Location Service, CloudWatch and X-Ray.<br />
+        Built on AWS: Amplify Hosting, API Gateway, Lambda, SQS, DynamoDB, EventBridge Scheduler, Step Functions, S3, Amazon Location Service, Amazon Bedrock, CloudWatch Logs and X-Ray.<br />
         Weather and air quality: Open-Meteo.com (CC BY 4.0).
       </p>
     </div>

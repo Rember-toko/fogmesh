@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { optimise, fogFormation, sampleAt, Forecast, ForecastPoint, RoadHazard } from "../src/optimiser.js";
-import { ROUTES, SAMPLE_POINTS, CELL_TO_SP } from "../src/corridor.js";
+import { routesOf, SAMPLE_POINTS, CELL_TO_SP } from "../src/corridor.js";
+const ROUTES = routesOf("delhi-agra");
 import { FusedCell } from "../src/model.js";
 
 const NOW = Date.UTC(2026, 11, 19, 18, 30); // 00:00 IST, a winter night

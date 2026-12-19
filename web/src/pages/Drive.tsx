@@ -6,7 +6,8 @@ import { SourceTag, ErrorBox, Segmented, Switch, Spinner } from "../components/u
 import { Icon } from "../components/Icon";
 import { api, post } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { ROUTES, DESTINATION, decodeCells, HazardCell, TYPE_LABEL } from "../lib/data";
+import { decodeCells, HazardCell, TYPE_LABEL } from "../lib/data";
+import { useRegion, routeById, routesOf, tripOf } from "../lib/region";
 
 interface Warning { hazardType: "fog" | "smog" | "mixed"; level: string; severity: number; confidence: number; distanceKm: number; title: string; advice: string[]; speak: string; pm25: number | null; sources: string[] }
 interface RouteScore { id: string; name: string; distanceKm: number; travelMin: number; visibilityRisk: number; exposureIndex: number; cost: number; worst: { hazardType: string; level: string; km: number } | null }
@@ -49,11 +50,15 @@ function speakOnce(text: string) {
 }
 
 export default function Drive() {
-  const [routeId, setRouteId] = useState("r0");
+  const region = useRegion();
+  const city = region.id === "bangalore";
+  const cruise = city ? 40 : 90; // normal speed: city roads vs expressway
+  const startKm = city ? region.demo.startKm + 5 : 48; // a few km before the demo fog bank
+  const [routeId, setRouteId] = useState(region.demo.routeId);
   const [profile, setProfile] = useState<"safety" | "health">("safety");
   const [posMode, setPosMode] = useState<"demo" | "gps">("demo");
-  const [km, setKm] = useState(48);
-  const [speed, setSpeed] = useState(90);
+  const [km, setKm] = useState(startKm);
+  const [speed, setSpeed] = useState(cruise);
   const [driving, setDriving] = useState(false);
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -64,7 +69,10 @@ export default function Drive() {
   const [sending, setSending] = useState<string | null>(null);
   const lastSpoken = useRef<string>("");
 
-  const route = ROUTES.find((r) => r.id === routeId) ?? ROUTES[0];
+  // Switching city puts the car back on that city's demo route.
+  useEffect(() => { if (routeById(routeId)?.region !== region.id) { setRouteId(region.demo.routeId); setKm(startKm); setSpeed(cruise); setWarnings([]); } }, [region.id]);
+  const route = routeById(routeId) ?? routeById(region.demo.routeId)!;
+  const trip = tripOf(region.id, route.trip);
   const cum = useMemo(() => cumKm(route.coords), [route]);
   const demoPos = pointAt(route.coords, cum, km);
   const pos = posMode === "gps" && gps ? gps : { lng: demoPos[0], lat: demoPos[1] };
@@ -118,13 +126,16 @@ export default function Drive() {
   // Warned drivers slow down in the simulated drive
   useEffect(() => {
     const top = warnings[0];
-    const target = top && (top.hazardType === "fog" || top.hazardType === "mixed") ? (top.distanceKm < 1 ? 40 : 55) : 90;
+    const target = top && (top.hazardType === "fog" || top.hazardType === "mixed") ? Math.round(cruise * (top.distanceKm < 1 ? 0.45 : 0.6)) : cruise;
     const id = setTimeout(() => setSpeed((s) => Math.round(s + (target - s) * 0.5)), 800);
     return () => clearTimeout(id);
   }, [warnings, speed]);
 
-  const hazards = usePoll(async () => decodeCells((await api<{ cells: any[] }>("/hazards")).cells), 4000);
-  const routes = usePoll(() => api<{ recommended: string; routes: RouteScore[] }>(`/routes?profile=${profile}`), 15000, [profile]);
+  const hazards = usePoll(async () => decodeCells((await api<{ cells: any[] }>(`/hazards?region=${region.id}`)).cells), 4000, [region.id]);
+  const routes = usePoll(async () => {
+    const r = await api<{ recommended: string; routes: RouteScore[]; trip: string; region: string }>(`/routes?region=${region.id}&trip=${trip.id}&profile=${profile}`);
+    return r.region === region.id && r.trip === trip.id ? r : null; // drop a late answer for another trip
+  }, 15000, [profile, region.id, trip.id]);
 
   async function report(kind: "tap_fog" | "tap_smog" | "tap_clear") {
     setSending(kind);
@@ -160,7 +171,7 @@ export default function Drive() {
 
   const layers = [
     hazardLayer(nearby, "severity"),
-    routesLayer(routeId, routes.data?.recommended),
+    routesLayer(routeId, routes.data?.recommended, routesOf(region.id, trip.id)),
     vehiclesLayer([{ id: vehicleId, lat: pos.lat, lng: pos.lng, source: posMode === "demo" ? "sim" : "real", warned: !!top }], "me"),
   ];
 
@@ -169,7 +180,7 @@ export default function Drive() {
   return (
     <div className="drive">
       <div className="drive-map">
-        <MapView layers={layers} initialView={{ longitude: pos.lng, latitude: pos.lat, zoom: 10.5 }} follow={driving || posMode === "gps" ? { longitude: pos.lng, latitude: pos.lat } : null} />
+        <MapView key={region.id} layers={layers} initialView={{ longitude: pos.lng, latitude: pos.lat, zoom: city ? 13 : 10.5 }} follow={driving || posMode === "gps" ? { longitude: pos.lng, latitude: pos.lat } : null} />
       </div>
 
       <div className="drive-overlay">
@@ -192,13 +203,18 @@ export default function Drive() {
 
       <div className="hud" aria-label="Trip">
         <div className="hud-tile glass"><span className="hud-big">{speed}</span><span className="hud-unit">km/h</span></div>
-        <div className="hud-tile glass"><span className="hud-big">{remainingKm.toFixed(0)}</span><span className="hud-unit">km to {DESTINATION.name}</span></div>
+        <div className="hud-tile glass"><span className="hud-big">{remainingKm.toFixed(0)}</span><span className="hud-unit">km to {trip.destination.name}</span></div>
       </div>
 
       <div className="sheet glass">
         <div className="grabber" aria-hidden />
         <div className="sheet-head">
-          <h2>{DESTINATION.name}</h2>
+          <h2>{trip.destination.name}</h2>
+          {region.trips.length > 1 && (
+            <select className="trip-pick" aria-label="Trip" value={trip.id} onChange={(e) => { const t = tripOf(region.id, e.target.value); setRouteId(t.routeIds[0]); setKm(2); setWarnings([]); }}>
+              {region.trips.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
           <p>{cur ? `${cur.name} · ${Math.round(cur.travelMin)} min · ${cur.distanceKm} km` : route.name}</p>
         </div>
         {posError && <ErrorBox error={`Live warnings paused: ${posError}`} />}
@@ -218,7 +234,7 @@ export default function Drive() {
           <div className="sheet-title">
             Routes
             <Segmented label="Routing profile" value={profile} onChange={setProfile}
-              options={[{ value: "safety", label: "Safety first" }, { value: "health", label: "Health first" }]} />
+              options={[{ value: "safety", label: "Avoid fog" }, { value: "health", label: "Avoid smog" }]} />
           </div>
           {routes.loading && !routes.data && <Spinner label="Scoring routes…" />}
           {routes.error && !routes.data && <ErrorBox error={routes.error} onRetry={routes.refresh} />}
@@ -231,7 +247,7 @@ export default function Drive() {
                     <span className="route-main">
                       <span className="route-name">{r.name}{r.id === routes.data!.recommended && <span className="pill">Recommended</span>}</span>
                       <span className="route-meta" style={{ display: "block" }}>
-                        {r.distanceKm} km · fog risk {r.visibilityRisk.toFixed(1)} · exposure {r.exposureIndex.toFixed(1)}
+                        {r.distanceKm} km · fog {r.visibilityRisk >= 0.3 ? `${r.visibilityRisk.toFixed(1)} km` : "none"} · smog dose {r.exposureIndex < 1 ? "low" : r.exposureIndex < 4 ? "medium" : "high"}
                         {r.worst && <> · {TYPE_LABEL[r.worst.hazardType as keyof typeof TYPE_LABEL] ?? r.worst.hazardType} ({r.worst.level})</>}
                       </span>
                     </span>

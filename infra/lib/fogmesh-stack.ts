@@ -5,7 +5,7 @@ import {
   aws_cloudfront as cf, aws_cloudfront_origins as origins, aws_lambda as lambda, aws_lambda_nodejs as nodejs,
   aws_lambda_event_sources as les, aws_logs as logs, aws_iam as iam, aws_stepfunctions as sfn,
   aws_stepfunctions_tasks as tasks, aws_cloudwatch as cw, aws_scheduler as scheduler, aws_scheduler_targets as targets,
-  aws_location as location, custom_resources as cr,
+  aws_location as location, custom_resources as cr, aws_amplify as amplify,
 } from "aws-cdk-lib";
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import * as apigwInt from "aws-cdk-lib/aws-apigatewayv2-integrations";
@@ -80,7 +80,7 @@ export class FogMeshStack extends Stack {
 
     const schedulerGroup = new scheduler.ScheduleGroup(this, "Schedules", { scheduleGroupName: "fogmesh", removalPolicy: RemovalPolicy.DESTROY });
     new scheduler.Schedule(this, "FeedsEvery15Min", {
-      schedule: scheduler.ScheduleExpression.rate(Duration.minutes(15)),
+      schedule: scheduler.ScheduleExpression.rate(Duration.minutes(30)), // Open-Meteo updates hourly; 56 points x 2 APIs stays well inside its free quota
       target: new targets.LambdaInvoke(feedsFn, { retryAttempts: 2 }),
       scheduleGroup: schedulerGroup,
       description: "Pull Open-Meteo weather + air quality for the corridor sample points",
@@ -132,6 +132,17 @@ export class FogMeshStack extends Stack {
       },
     });
     table.grantReadWriteData(apiFn);
+    // Plain-language advisory: Claude Haiku on Amazon Bedrock through the India-only inference profile.
+    const advisoryProfile = "in.anthropic.claude-haiku-5-5";
+    apiFn.addEnvironment("ADVISORY_MODEL_ID", advisoryProfile);
+    apiFn.addEnvironment("API_GZIP", "on");
+    apiFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["bedrock:InvokeModel"],
+      resources: [
+        `arn:aws:bedrock:${Aws.REGION}:${Aws.ACCOUNT_ID}:inference-profile/${advisoryProfile}`,
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*",
+      ],
+    }));
     queue.grantSendMessages(apiFn);
     queue.grant(apiFn, "sqs:GetQueueAttributes");
     machine.grantStartExecution(apiFn);
@@ -185,7 +196,43 @@ export class FogMeshStack extends Stack {
         priceClass: cf.PriceClass.PRICE_CLASS_200,
       });
     }
-    const siteHost = dist ? dist.distributionDomainName : `${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`;
+    const apiHost = `${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`;
+
+    // ---------------- Frontend: AWS Amplify Hosting (manual deploys of web/dist, see scripts/deploy.sh) ----------------
+    // Amplify serves the static app; /api and /results are reverse-proxied to API Gateway, so the app stays one origin.
+    const amp = new amplify.CfnApp(this, "WebApp", {
+      name: "fogmesh",
+      description: "FogMesh web app (fog and smog digital twin)",
+      platform: "WEB",
+      customRules: [
+        { source: "/api/<*>", target: `https://${apiHost}/api/<*>`, status: "200" },
+        { source: "/results/<*>", target: `https://${apiHost}/results/<*>`, status: "200" },
+        { source: "</^[^.]+$|\\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|onnx|mp4|webm|wasm|webmanifest)$)([^.]+$)/>", target: "/index.html", status: "200" },
+      ],
+      customHeaders: [
+        "customHeaders:",
+        "  - pattern: '**'",
+        "    headers:",
+        "      - key: Cross-Origin-Opener-Policy",
+        "        value: same-origin",
+        "      - key: Cross-Origin-Embedder-Policy",
+        "        value: require-corp",
+        "      - key: X-Content-Type-Options",
+        "        value: nosniff",
+        "  - pattern: 'models/**'",
+        "    headers:",
+        "      - key: Cache-Control",
+        "        value: public, max-age=86400",
+        "  - pattern: 'samples/**'",
+        "    headers:",
+        "      - key: Cache-Control",
+        "        value: public, max-age=86400",
+        "",
+      ].join("\n"),
+    });
+    const branch = new amplify.CfnBranch(this, "WebMain", { appId: amp.attrAppId, branchName: "main", stage: "PRODUCTION", enableAutoBuild: false });
+    const amplifyHost = `${branch.branchName}.${amp.attrDefaultDomain}`;
+    const siteHost = dist ? dist.distributionDomainName : amplifyHost;
 
     // ---------------- Maps: Amazon Location Service API key (tiles only, locked to our domain) ----------------
     const mapKey = new location.CfnAPIKey(this, "MapsKey", {
@@ -195,7 +242,7 @@ export class FogMeshStack extends Stack {
       restrictions: {
         allowActions: ["geo-maps:GetTile", "geo-maps:GetStaticMap"],
         allowResources: [`arn:aws:geo-maps:${Aws.REGION}::provider/default`],
-        allowReferers: [`https://${siteHost}/*`, "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
+        allowReferers: [`https://${siteHost}/*`, `https://${amplifyHost}/*`, `https://${apiHost}/*`, "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
       },
     });
     const keyValue = new cr.AwsCustomResource(this, "MapsKeyValue", {
@@ -267,6 +314,9 @@ export class FogMeshStack extends Stack {
 
     new CfnOutput(this, "SiteUrl", { value: `https://${siteHost}` });
     new CfnOutput(this, "ApiDirectUrl", { value: httpApi.apiEndpoint });
+    new CfnOutput(this, "ApiGatewaySiteUrl", { value: `https://${apiHost}` }); // same app served by the static Lambda (fallback)
+    new CfnOutput(this, "AmplifyAppId", { value: amp.attrAppId });
+    new CfnOutput(this, "AmplifyBranch", { value: branch.branchName });
     if (this.node.tryGetContext("cloudwatch") !== "off") new CfnOutput(this, "DashboardUrl", { value: `https://${Aws.REGION}.console.aws.amazon.com/cloudwatch/home?region=${Aws.REGION}#dashboards:name=FogMesh` });
     new CfnOutput(this, "TableName", { value: table.tableName });
     new CfnOutput(this, "QueueUrl", { value: queue.queueUrl });

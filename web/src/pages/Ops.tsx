@@ -6,15 +6,20 @@ import { Icon } from "../components/Icon";
 import { api, post, latencies, p50 } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { decodeCells, HazardCell, TYPE_LABEL, severityLevel, fmtAgo, TYPE_COLORS, severityColor } from "../lib/data";
+import { useRegion, routeById } from "../lib/region";
 
 type Src = "real" | "sim" | "env";
 
 export default function Ops() {
+  const region = useRegion();
+  const inCity = (h: { lat: number; lng: number }) => h.lng >= region.bbox[0] && h.lat >= region.bbox[1] && h.lng <= region.bbox[2] && h.lat <= region.bbox[3];
+  const demoRoute = routeById(region.demo.routeId)!;
+  const demoWhere = `near km ${region.demo.fogKm} of ${demoRoute.name}`;
   const [src, setSrc] = useState<Record<Src, boolean>>({ real: true, sim: true, env: true });
   const [mode, setMode] = useState<ColorMode>("severity");
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
   const [demoMsg, setDemoMsg] = useState<string | null>(null);
-  const qs = `real=${+src.real}&sim=${+src.sim}&env=${+src.env}`;
+  const qs = `region=${region.id}&real=${+src.real}&sim=${+src.sim}&env=${+src.env}`;
 
   const hazards = usePoll(async () => {
     const r = await api<{ cells: any[]; env: any[]; now: number }>(`/hazards?${qs}`);
@@ -31,13 +36,13 @@ export default function Ops() {
     for (const x of cells) if (x.type !== "clear") c[x.type] = (c[x.type] ?? 0) + 1;
     return c;
   }, [cells]);
-  const vs = (vehicles.data?.vehicles ?? []).filter((v) => src[v.source as Src] ?? true);
+  const vs = (vehicles.data?.vehicles ?? []).filter((v) => (src[v.source as Src] ?? true) && inCity(v));
 
   const layers = [
     routesLayer(),
     hazardLayer(cells, mode),
     samplePointsLayer(src.env),
-    roadHazardsLayer((road.data?.hazards ?? []).filter((h) => src[h.source as Src] ?? true)),
+    roadHazardsLayer((road.data?.hazards ?? []).filter((h) => (src[h.source as Src] ?? true) && inCity(h))),
     vehiclesLayer(vs),
   ];
 
@@ -59,8 +64,8 @@ export default function Ops() {
     setDemoBusy(action);
     try {
       if (action === "start") {
-        await post("/demo/start", { seed: 7 });
-        setDemoMsg("Demo running for ~2.5 min: 10 simulated cars drive into a synthetic fog bank near km 72 of the Yamuna Expressway.");
+        await post("/demo/start", { seed: 7, region: region.id });
+        setDemoMsg(`Demo running for about 2.5 min: 10 simulated cars drive into a synthetic fog bank ${demoWhere}.`);
       } else {
         const r = await post<{ clearedCells: number }>("/demo/reset", {});
         setDemoMsg(`Cleared simulated evidence from ${r.clearedCells} cells.`);
@@ -80,7 +85,7 @@ export default function Ops() {
   return (
     <div className="ops">
       <div className="ops-map">
-        <MapView layers={layers} getTooltip={tooltip} />
+        <MapView key={region.id} layers={layers} getTooltip={tooltip} initialView={region.view} />
         <div className="map-tools">
           <div className="chips glass" role="group" aria-label="Data sources">
             {(["real", "sim", "env"] as Src[]).map((s) => (
@@ -101,7 +106,7 @@ export default function Ops() {
 
       <aside className="ops-side glass">
         <section className="card">
-          <div className="card-head"><h2>Corridor now</h2><span className="secondary">Delhi → Agra</span></div>
+          <div className="card-head"><h2>Corridor now</h2><span className="secondary">{region.name}</span></div>
           <div className="stats">
             <Stat label="Fog cells" value={(counts.fog ?? 0) + (counts.mixed ?? 0)} sub="incl. fog + smog" tone={(counts.fog ?? 0) + (counts.mixed ?? 0) > 0 ? "warn" : undefined} />
             <Stat label="Smog cells" value={counts.smog ?? 0} sub="PM2.5 ≥ 121 (model)" tone={(counts.smog ?? 0) > 0 ? "warn" : undefined} />
@@ -122,7 +127,7 @@ export default function Ops() {
 
         <section className="card">
           <div className="card-head"><h2>Demo</h2><SourceTag s="sim" /></div>
-          <p className="secondary small">A scripted fog bank near km 72 of the Yamuna Expressway. Ten simulated cars report through the real pipeline.</p>
+          <p className="secondary small">A scripted fog bank {demoWhere}. Ten simulated cars report through the real pipeline.</p>
           <div className="demo-actions">
             <button className="btn btn-primary" disabled={!!demoBusy} onClick={() => demo("start")}><Icon name="play" size={14} />{demoBusy === "start" ? "Starting…" : "Run demo"}</button>
             <button className="btn btn-ghost" disabled={!!demoBusy} onClick={() => demo("reset")}><Icon name="reset" size={16} />{demoBusy === "reset" ? "Clearing…" : "Reset"}</button>

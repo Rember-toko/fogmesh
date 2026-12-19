@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ErrorBar, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { MapView } from "../components/MapView";
 import { routesLayer, vehiclesLayer } from "../components/layers";
+import { routesOf, useRegion } from "../lib/region";
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
 import { Spinner, ErrorBox, Empty, Segmented } from "../components/ui";
 import { Icon } from "../components/Icon";
@@ -23,6 +24,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export default function Scenarios() {
+  const region = useRegion();
   const [seeds, setSeeds] = useState(20);
   const [fleets, setFleets] = useState<number[]>(FLEETS);
   const [fogBanks, setFogBanks] = useState(3);
@@ -82,6 +84,7 @@ export default function Scenarios() {
         <h1>What if FogMesh existed tonight?</h1>
         <p>Each run builds a synthetic night on the Yamuna Expressway, with patchy fog banks and regional smog, and drives simulated cars through it.
           The <b>same fusion code as production</b> runs twice: with crowd reports, and with weather and air-quality models only.</p>
+        {region.id !== "delhi-agra" && <p className="note">Scenarios simulate the Delhi–Agra highway, where long fog banks are the main danger. The live map, routes and camera work for {region.name} too.</p>}
       </header>
       <div className="scen-body">
         <aside className="scen-knobs">
@@ -204,7 +207,7 @@ function ReplayView({ replay }: { replay: Replay }) {
   const f = replay.frames[Math.min(i, replay.frames.length - 1)];
   const data = useMemo(() => f.cells.map(([ci, sev, conf, truth]) => ({ cell: replay.cellIds[ci], sev, conf, truth })), [f, replay.cellIds]);
   const layers = [
-    routesLayer("r0"),
+    routesLayer("r0", undefined, routesOf("delhi-agra")),
     new H3HexagonLayer<any>({
       id: "replay-hex", data, getHexagon: (d) => d.cell, stroked: false,
       getFillColor: (d) => {

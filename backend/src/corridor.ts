@@ -1,10 +1,13 @@
-// Static corridor geometry (precomputed once from Amazon Location Service routes).
+// Static corridor geometry for every region (precomputed once from Amazon Location Service routes).
+// Regions share one table: H3 cell ids are global and route ids / sample point numbers are unique across regions.
 import data from "./data/corridor.json";
-import { latLngToCell } from "h3-js";
+import { latLngToCell, getResolution } from "h3-js";
 import { FusedCell, severityLevel, HazardType } from "./model.js";
 
 export interface RouteDef {
   id: string;
+  region: string;
+  trip: string;
   name: string;
   roadLabel: string;
   distanceKm: number;
@@ -12,16 +15,47 @@ export interface RouteDef {
   coords: [number, number][];
   cells: { cell: string; km: number }[];
 }
+export interface TripDef { id: string; name: string; origin: { name: string; lng: number; lat: number }; destination: { name: string; lng: number; lat: number }; routeIds: string[] }
+export interface DemoDef { routeId: string; fogKm: number; halfWidthKm: number; startKm: number; spacingKm: number; wrapKm: number; kmPerTick: number }
+export interface RegionDef {
+  id: string; name: string; short: string; h3Res: number; view: { longitude: number; latitude: number; zoom: number };
+  interpolate: boolean; lookaheadKm: number; bbox: [number, number, number, number]; demo: DemoDef; samplePoints: number[]; cellCount: number; trips: TripDef[];
+}
 
-export const H3_RES: number = data.h3Res;
+export const REGIONS = data.regions as unknown as RegionDef[];
+export const DEFAULT_REGION = REGIONS[0].id; // Delhi-Agra stays the default for API callers that don't say
 export const ROUTES = data.routes as unknown as RouteDef[];
-export const SAMPLE_POINTS: { lng: number; lat: number }[] = data.samplePoints;
+export const SAMPLE_POINTS: { lng: number; lat: number; region: string }[] = data.samplePoints;
 export const CORRIDOR_CELLS: [string, number][] = data.cells as [string, number][];
 export const CELL_TO_SP = new Map<string, number>(CORRIDOR_CELLS);
+export const H3_RES: number = REGIONS[0].h3Res;
 export const ORIGIN = data.origin;
 export const DESTINATION = data.destination;
 
-export const cellOf = (lat: number, lng: number) => latLngToCell(lat, lng, H3_RES);
+export const regionById = (id: string | undefined) => REGIONS.find((r) => r.id === id) ?? REGIONS[0];
+export const isRegion = (id: unknown): id is string => typeof id === "string" && REGIONS.some((r) => r.id === id);
+const inBox = (r: RegionDef, lat: number, lng: number) => lng >= r.bbox[0] && lat >= r.bbox[1] && lng <= r.bbox[2] && lat <= r.bbox[3];
+/** The region a point falls in (first match), or the default region. */
+export const regionAt = (lat: number, lng: number) => REGIONS.find((r) => inBox(r, lat, lng)) ?? REGIONS[0];
+export const routeById = (id: unknown) => ROUTES.find((r) => r.id === id);
+export const routesOf = (region: string, trip?: string) => ROUTES.filter((r) => r.region === region && (!trip || r.trip === trip));
+/** The trip asked for, or the region's first trip. */
+export function tripOf(region: string, trip?: string) {
+  const reg = regionById(region);
+  return reg.trips.find((t) => t.id === trip) ?? reg.trips[0];
+}
+const CELL_REGION = new Map<string, string>();
+for (const [cell, sp] of CORRIDOR_CELLS) CELL_REGION.set(cell, SAMPLE_POINTS[sp].region);
+/** Which region a cell belongs to (corridor cells by lookup, others by position and resolution). */
+export function regionOfCell(cell: string, lat: number, lng: number): string {
+  const known = CELL_REGION.get(cell);
+  if (known) return known;
+  const res = getResolution(cell);
+  return (REGIONS.find((r) => r.h3Res === res && inBox(r, lat, lng)) ?? regionAt(lat, lng)).id;
+}
+
+/** H3 cell for a position, at the resolution of the region it falls in (res 8 Delhi-Agra, res 9 Bengaluru). */
+export const cellOf = (lat: number, lng: number) => latLngToCell(lat, lng, regionAt(lat, lng).h3Res);
 
 export function haversineKm(aLng: number, aLat: number, bLng: number, bLat: number) {
   const R = 6371, r = Math.PI / 180;
@@ -35,9 +69,31 @@ export function samplePointFor(cell: string, lat?: number, lng?: number): number
   const sp = CELL_TO_SP.get(cell);
   if (sp != null) return sp;
   if (lat == null || lng == null) return 0;
-  let best = 0, bd = Infinity;
-  SAMPLE_POINTS.forEach((p, i) => { const d = haversineKm(lng, lat, p.lng, p.lat); if (d < bd) { bd = d; best = i; } });
+  const reg = regionAt(lat, lng);
+  let best = reg.samplePoints[0] ?? 0, bd = Infinity;
+  for (const i of reg.samplePoints) { const p = SAMPLE_POINTS[i]; const d = haversineKm(lng, lat, p.lng, p.lat); if (d < bd) { bd = d; best = i; } }
   return best;
+}
+
+const IDW_CACHE = new Map<string, [number, number][]>();
+/**
+ * Inverse-distance weights over the 3 nearest sample points, for regions that interpolate (Bengaluru), so the
+ * small hexes show a smooth field instead of flat patches; a single [sp, 1] elsewhere.
+ */
+export function envWeights(cell: string, lat: number, lng: number): [number, number][] {
+  let w = IDW_CACHE.get(cell);
+  if (w) return w;
+  const reg = regionById(regionOfCell(cell, lat, lng));
+  if (!reg.interpolate) w = [[samplePointFor(cell, lat, lng), 1]];
+  else {
+    const near = reg.samplePoints.map((i) => [i, haversineKm(lng, lat, SAMPLE_POINTS[i].lng, SAMPLE_POINTS[i].lat)] as [number, number])
+      .sort((a, b) => a[1] - b[1]).slice(0, 3);
+    const inv = near.map(([i, d]) => [i, 1 / Math.max(0.3, d) ** 2] as [number, number]);
+    const tot = inv.reduce((a, [, v]) => a + v, 0);
+    w = inv.map(([i, v]) => [i, v / tot]);
+  }
+  IDW_CACHE.set(cell, w);
+  return w;
 }
 
 /** Position along a route: nearest resampled vertex index and its cumulative km. */
@@ -106,9 +162,9 @@ export interface RouteScore {
   worst: { hazardType: HazardType; level: string; km: number } | null;
 }
 
-export function scoreRoutes(fused: (cell: string) => FusedCell | undefined, profile: Profile): RouteScore[] {
+export function scoreRoutes(fused: (cell: string) => FusedCell | undefined, profile: Profile, routes: RouteDef[] = routesOf(DEFAULT_REGION)): RouteScore[] {
   const p = PROFILES[profile];
-  return ROUTES.map((r) => {
+  return routes.map((r) => {
     const kmPerCell = r.distanceKm / Math.max(1, r.cells.length);
     const minPerKm = r.durationMin / r.distanceKm;
     let risk = 0, expo = 0;

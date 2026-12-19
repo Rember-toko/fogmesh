@@ -1,16 +1,44 @@
 // Builds the live hazard map: stored vehicle evidence + regional env readings, fused at read time.
 import { cellToLatLng } from "h3-js";
 import { CellEvidence, EnvReading, FusedCell, ReadOptions, Source, readCell } from "./model.js";
-import { CORRIDOR_CELLS, samplePointFor } from "./corridor.js";
+import { CORRIDOR_CELLS, envWeights, regionOfCell } from "./corridor.js";
 
-export function fuseAll(evidence: Map<string, CellEvidence>, env: Map<number, EnvReading>, now: number, opt: ReadOptions) {
+const CELLS_BY_REGION = new Map<string, string[]>();
+const CELL_POS = new Map<string, [number, number]>();
+for (const [c] of CORRIDOR_CELLS) {
+  const [lat, lng] = cellToLatLng(c);
+  CELL_POS.set(c, [lat, lng]);
+  const r = regionOfCell(c, lat, lng);
+  (CELLS_BY_REGION.get(r) ?? CELLS_BY_REGION.set(r, []).get(r)!).push(c);
+}
+const posOf = (c: string) => CELL_POS.get(c) ?? cellToLatLng(c);
+
+/** Weighted blend of sample-point readings (inverse distance, 3 nearest) so small hexes show a smooth field. */
+function blendEnv(env: Map<number, EnvReading>, w: [number, number][]): EnvReading | undefined {
+  if (w.length === 1) return env.get(w[0][0]);
+  const rs = w.map(([sp, wt]) => [env.get(sp), wt] as const).filter(([r]) => r) as [EnvReading, number][];
+  if (!rs.length) return undefined;
+  const avg = (k: "pm25" | "rh" | "visM" | "tempC") => {
+    let s = 0, t = 0;
+    for (const [r, wt] of rs) if (r[k] != null) { s += (r[k] as number) * wt; t += wt; }
+    return t ? s / t : null;
+  };
+  const top = rs.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  return { sp: top.sp, pm25: avg("pm25"), rh: avg("rh"), visM: avg("visM"), tempC: avg("tempC"), t: Math.min(...rs.map(([r]) => r.t)), fetchedAt: top.fetchedAt, stale: rs.some(([r]) => r.stale) };
+}
+
+/** Fuse every display cell of a region (or of all regions) with stored evidence and the weather/air feed. */
+export function fuseAll(evidence: Map<string, CellEvidence>, env: Map<number, EnvReading>, now: number, opt: ReadOptions, region?: string) {
   const out = new Map<string, FusedCell>();
-  const cells = new Set<string>(CORRIDOR_CELLS.map((c) => c[0]));
-  for (const c of evidence.keys()) cells.add(c);
+  const cells = new Set<string>(region ? CELLS_BY_REGION.get(region) ?? [] : CORRIDOR_CELLS.map((c) => c[0]));
+  for (const c of evidence.keys()) {
+    if (cells.has(c)) continue;
+    const [lat, lng] = posOf(c);
+    if (!region || regionOfCell(c, lat, lng) === region) cells.add(c);
+  }
   for (const c of cells) {
-    const [lat, lng] = cellToLatLng(c);
-    const sp = samplePointFor(c, lat, lng); // O(1) for corridor cells, geometric search otherwise
-    out.set(c, readCell(c, evidence.get(c), env.get(sp), now, opt));
+    const [lat, lng] = posOf(c);
+    out.set(c, readCell(c, evidence.get(c), blendEnv(env, envWeights(c, lat, lng)), now, opt));
   }
   return out;
 }

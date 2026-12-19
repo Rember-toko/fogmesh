@@ -1,8 +1,9 @@
 // Hazard-specific warnings for the cells ahead of a driver on a route.
 import { FusedCell, HazardType, severityLevel } from "./model.js";
-import { RouteDef, locateOnRoute } from "./corridor.js";
+import { RouteDef, locateOnRoute, regionById } from "./corridor.js";
 
-export const LOOKAHEAD_KM = 12;
+export const lookaheadFor = (route: RouteDef) => regionById(route.region).lookaheadKm ?? LOOKAHEAD_KM;
+export const LOOKAHEAD_KM = 12; // highway default; each region sets its own (Bengaluru city roads: 5 km)
 export const WARN_SEVERITY = 0.35;
 export const WARN_CONFIDENCE = 0.25;
 
@@ -47,14 +48,14 @@ const TITLE: Record<Warning["hazardType"], string> = {
   haze: "Haze ahead",
 };
 
-export function warningsAhead(route: RouteDef, lat: number, lng: number, fused: (cell: string) => FusedCell | undefined) {
+export function warningsAhead(route: RouteDef, lat: number, lng: number, fused: (cell: string) => FusedCell | undefined, lookahead = lookaheadFor(route)) {
   const pos = locateOnRoute(route, lat, lng);
   const out: Warning[] = [];
   const seenType = new Set<string>();
   for (const { cell, km } of route.cells) {
     const d = km - pos.km;
     if (d < -0.5) continue;
-    if (d > LOOKAHEAD_KM) break;
+    if (d > lookahead) break;
     const f = fused(cell);
     if (!f || f.hazardType === "clear" || f.hazardType === "unknown" || f.hazardType === "haze") continue;
     if (f.severity < WARN_SEVERITY || f.confidence < WARN_CONFIDENCE) continue;

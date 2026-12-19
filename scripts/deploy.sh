@@ -32,3 +32,31 @@ fi
 FEEDS_FN=$(node -e "console.log(require('./cdk-outputs.json').FogMesh.FeedsFunctionName)")
 aws lambda invoke --function-name "$FEEDS_FN" --invocation-type Event /dev/null >/dev/null && echo "primed env feed ($FEEDS_FN)"
 node -e "const o=require('./cdk-outputs.json').FogMesh; console.log('\nSite:      '+o.SiteUrl+(o.DashboardUrl?'\nDashboard: '+o.DashboardUrl:''))"
+
+# ---------------- Frontend on AWS Amplify Hosting ----------------
+# The stack deployed the app to S3 too (served through API Gateway as a fallback). Amplify gets the same build plus
+# the generated config.json, as a manual deployment (zip upload), so no Git connection or Amplify build is needed.
+APP_ID=$(node -e "console.log(require('./cdk-outputs.json').FogMesh.AmplifyAppId||'')")
+if [ -n "$APP_ID" ]; then
+  API_SITE=$(node -e "console.log(require('./cdk-outputs.json').FogMesh.ApiGatewaySiteUrl)")
+  STAGE="$(mktemp -d)"; cp -r web/dist/. "$STAGE/"
+  for i in 1 2 3 4 5; do curl -sf "$API_SITE/config.json" -o "$STAGE/config.json" && break; sleep 3; done
+  node -e "const c=require(process.argv[1]); c.platform='aws'; c.hosting='amplify'; require('fs').writeFileSync(process.argv[1], JSON.stringify(c))" "$STAGE/config.json"
+  ZIP="$(mktemp -d)/site.zip"
+  py -I -c "import os,sys,zipfile
+src,dst=sys.argv[1],sys.argv[2]
+with zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED) as z:
+    for root,_,files in os.walk(src):
+        for f in files:
+            p=os.path.join(root,f); z.write(p, os.path.relpath(p,src).replace(os.sep,'/'))" "$STAGE" "$ZIP"
+  read -r JOB URL < <(aws amplify create-deployment --app-id "$APP_ID" --branch-name main --query '[jobId,zipUploadUrl]' --output text)
+  curl -sf -X PUT -H "Content-Type: application/zip" --upload-file "$ZIP" "$URL" >/dev/null
+  aws amplify start-deployment --app-id "$APP_ID" --branch-name main --job-id "$JOB" >/dev/null
+  for i in $(seq 1 60); do
+    ST=$(aws amplify get-job --app-id "$APP_ID" --branch-name main --job-id "$JOB" --query 'job.summary.status' --output text)
+    case "$ST" in SUCCEED) echo "Amplify deployment $JOB succeeded"; break;; FAILED|CANCELLED) echo "Amplify deployment $JOB: $ST" >&2; break;; esac
+    sleep 5
+  done
+  rm -rf "$STAGE" "$(dirname "$ZIP")"
+fi
+node -e "const o=require('./cdk-outputs.json').FogMesh; console.log('Amplify:   '+o.SiteUrl+'\nAPI GW:    '+o.ApiGatewaySiteUrl)"

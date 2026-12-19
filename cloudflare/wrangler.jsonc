@@ -13,12 +13,13 @@
   },
   "durable_objects": { "bindings": [{ "name": "TWIN", "class_name": "Twin" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Twin"] }],
-  "triggers": { "crons": ["*/15 * * * *"] },
-  "vars": { "AWS_REGION": "cloudflare-edge", "POWERTOOLS_LOG_LEVEL": "WARN" },
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": { "AWS_REGION": "cloudflare-edge", "ADVISORY_BEDROCK": "off", "POWERTOOLS_LOG_LEVEL": "WARN" },
   "observability": { "enabled": true },
   // Powertools needs console.Console (not in Workers); same API, Workers-friendly shims
   "alias": {
     "@aws-lambda-powertools/logger": "./src/shims/logger.ts",
-    "@aws-lambda-powertools/metrics": "./src/shims/metrics.ts"
+    "@aws-lambda-powertools/metrics": "./src/shims/metrics.ts",
+    "@aws-sdk/client-bedrock-runtime": "./src/shims/bedrock.ts"
   }
 }

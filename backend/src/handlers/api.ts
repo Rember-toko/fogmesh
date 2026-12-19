@@ -1,14 +1,16 @@
 // HTTP API (API Gateway v2, payload 2.0) — single Lambda with a tiny router. All routes live under /api.
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { randomUUID } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { Logger } from "@aws-lambda-powertools/logger";
 import { Metrics, MetricUnit } from "@aws-lambda-powertools/metrics";
 import { SQSClient, SendMessageBatchCommand, GetQueueAttributesCommand } from "@aws-sdk/client-sqs";
 import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { Observation, ObsKind } from "../model.js";
-import { ROUTES, cellOf, scoreRoutes, Profile, PROFILES } from "../corridor.js";
-import { warningsAhead, LOOKAHEAD_KM } from "../warnings.js";
+import { cellOf, scoreRoutes, Profile, PROFILES, REGIONS, regionById, routeById, routesOf, tripOf, DEFAULT_REGION } from "../corridor.js";
+import { warningsAhead, lookaheadFor } from "../warnings.js";
+import { advise } from "../advisory.js";
 import { fuseAll, parseSources, toWire } from "../hazards.js";
 import { DEFAULT_PARAMS } from "../sim.js";
 import * as store from "../store.js";
@@ -66,9 +68,26 @@ function toObservation(raw: any, receivedAt: number): Observation {
   return o;
 }
 
-async function loadFused(q: Record<string, string | undefined> | undefined) {
+/** Region from ?region= (defaults to Delhi-Agra so older clients keep working). */
+const regionParam = (q: Record<string, string | undefined> | undefined) => regionById(q?.region ?? DEFAULT_REGION);
+/** True when the caller filtered the evidence sources (real / sim / env). */
+const filtered = (q: Record<string, string | undefined>) => q.real != null || q.sim != null || q.env != null;
+
+async function loadFused(q: Record<string, string | undefined> | undefined, region?: string) {
   const [ev, env] = await Promise.all([store.allEvidence(), store.allEnv()]);
-  return fuseAll(ev, env, Date.now(), parseSources(q));
+  return fuseAll(ev, env, Date.now(), parseSources(q), region);
+}
+
+/** Score one trip's routes; the unfiltered view also records when the recommendation changes. */
+async function optimiseTrip(q: Record<string, string | undefined>, region: string, trip: string, profile: Profile) {
+  const [fused, fc, hz] = await Promise.all([loadFused(q, region), store.getForecast(), store.roadHazards()]);
+  const now = Date.now();
+  const o = optimise(profile, now, fc, (c) => fused.get(c), hz, routesOf(region, trip));
+  const key = `${region}:${trip}:${profile}`;
+  const change = filtered(q) ? null : await store.noteRecommendation(key, o.bestNow, o.why, now);
+  if (change) metrics.addMetric("RecommendationChanged", MetricUnit.Count, 1);
+  const changes = (await store.recommendationChanges()).filter((c: any) => c.profile === key);
+  return { o, changes };
 }
 
 type Handler = (e: APIGatewayProxyEventV2, p: Record<string, string>) => Promise<APIGatewayProxyResultV2>;
@@ -86,16 +105,23 @@ const routes: [string, RegExp, Handler][] = [
     });
   }],
 
+  ["GET", /^\/api\/regions$/, async () => {
+    return json(200, { regions: REGIONS.map(({ samplePoints, ...r }) => r) }, 300);
+  }],
+
   ["GET", /^\/api\/hazards$/, async (e) => {
-    const fused = await loadFused(e.queryStringParameters);
+    const reg = regionParam(e.queryStringParameters);
+    const fused = await loadFused(e.queryStringParameters, reg.id);
     const env = await store.allEnv();
+    const mine = new Set(reg.samplePoints);
     const cells = [...fused.values()].filter((f) => f.hazardType !== "unknown").map(toWire);
     return json(200, {
       now: Date.now(), mode: "live",
       fields: ["cell", "severity", "confidence", "type", "visibilityIdx", "pm25", "sourceMask", "envStale"],
       types: ["unknown", "clear", "haze", "fog", "smog", "mixed"],
+      region: reg.id, h3Res: reg.h3Res,
       cells,
-      env: [...env.values()].map((r) => ({ sp: r.sp, pm25: r.pm25, rh: r.rh, visM: r.visM, tempC: r.tempC, t: r.t, stale: !!r.stale })),
+      env: [...env.values()].filter((r) => mine.has(r.sp)).map((r) => ({ sp: r.sp, pm25: r.pm25, rh: r.rh, visM: r.visM, tempC: r.tempC, t: r.t, stale: !!r.stale })),
     }, 2);
   }],
 
@@ -122,7 +148,7 @@ const routes: [string, RegExp, Handler][] = [
     const b = parseBody(e);
     const vehicleId = id(b.vehicleId, "vehicleId");
     const lat = num(b.lat, 5, 40, "lat"), lng = num(b.lng, 65, 100, "lng");
-    const route = ROUTES.find((r) => r.id === b.routeId) ?? ROUTES[0];
+    const route = routeById(b.routeId) ?? routesOf(DEFAULT_REGION)[0];
     const source = b.source === "sim" ? "sim" : "real";
     const [, env] = await Promise.all([
       store.putVehicle({ vehicleId, lat: +lat.toFixed(4), lng: +lng.toFixed(4), source, routeId: route.id, speedKmh: typeof b.speedKmh === "number" ? b.speedKmh : undefined }),
@@ -135,15 +161,18 @@ const routes: [string, RegExp, Handler][] = [
     const res = warningsAhead(route, lat, lng, (c) => fused.get(c));
     for (const w of res.warnings) await store.putWarning(vehicleId, { hazardType: w.hazardType, level: w.level, distanceKm: w.distanceKm, cell: w.cell, routeId: route.id, source });
     metrics.addMetric("WarningsIssued", MetricUnit.Count, res.warnings.length);
-    return json(200, { routeId: route.id, kmAlongRoute: +res.position.km.toFixed(2), offRouteKm: +res.position.offRouteKm.toFixed(2), lookaheadKm: LOOKAHEAD_KM, warnings: res.warnings });
+    return json(200, { routeId: route.id, kmAlongRoute: +res.position.km.toFixed(2), offRouteKm: +res.position.offRouteKm.toFixed(2), lookaheadKm: lookaheadFor(route), warnings: res.warnings });
   }],
 
   ["GET", /^\/api\/routes$/, async (e) => {
-    const profile = (e.queryStringParameters?.profile === "health" ? "health" : "safety") as Profile;
-    const fused = await loadFused(undefined);
-    const ranked = scoreRoutes((c) => fused.get(c), profile);
+    const q = e.queryStringParameters ?? {};
+    const profile = (q.profile === "health" ? "health" : "safety") as Profile;
+    const reg = regionParam(q);
+    const trip = tripOf(reg.id, q.trip);
+    const fused = await loadFused(undefined, reg.id);
+    const ranked = scoreRoutes((c) => fused.get(c), profile, routesOf(reg.id, trip.id));
     return json(200, {
-      profile, profileLabel: PROFILES[profile].label, weights: PROFILES[profile],
+      region: reg.id, trip: trip.id, profile, profileLabel: PROFILES[profile].label, weights: PROFILES[profile],
       note: "cost = travel_min + l1 * visibility_risk_km + l2 * exposure_index. Exposure index is relative, not a health outcome.",
       recommended: ranked[0].id, routes: ranked,
     }, 5);
@@ -198,8 +227,9 @@ const routes: [string, RegExp, Handler][] = [
   ["POST", /^\/api\/demo\/start$/, async (e) => {
     const b = parseBody(e);
     const seed = Math.round(num(b.seed ?? 7, 1, 9999, "seed"));
-    await lambda.send(new InvokeCommand({ FunctionName: DEMO_FUNCTION, InvocationType: "Event", Payload: Buffer.from(JSON.stringify({ seed })) }));
-    return json(202, { started: true, seed, durationSec: 150, note: "Simulated vehicles (source=sim) drive into a synthetic fog bank through the live pipeline." });
+    const reg = regionById(typeof b.region === "string" ? b.region : DEFAULT_REGION);
+    await lambda.send(new InvokeCommand({ FunctionName: DEMO_FUNCTION, InvocationType: "Event", Payload: Buffer.from(JSON.stringify({ seed, region: reg.id })) }));
+    return json(202, { started: true, seed, region: reg.id, routeId: reg.demo.routeId, durationSec: 150, note: "Simulated vehicles (source=sim) drive into a synthetic fog bank through the live pipeline." });
   }],
 
   ["POST", /^\/api\/demo\/reset$/, async () => {
@@ -211,15 +241,24 @@ const routes: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/optimise$/, async (e) => {
     const q = e.queryStringParameters ?? {};
     const profile = (q.profile === "health" ? "health" : "safety") as Profile;
-    const [fused, fc, hz] = await Promise.all([loadFused(q), store.getForecast(), store.roadHazards()]);
-    const now = Date.now();
-    const o = optimise(profile, now, fc, (c) => fused.get(c), hz);
-    // Only the default view (all sources) writes the change log, so filtered views can't create fake "changes".
-    const change = q.sources ? false : await store.noteRecommendation(profile, o.bestNow, o.why, now);
-    if (change) metrics.addMetric("RecommendationChanged", MetricUnit.Count, 1);
-    const changes = await store.recommendationChanges();
-    return json(200, { ...o, profileLabel: PROFILES[profile].label, weights: PROFILES[profile], changes: changes.filter((c: any) => c.profile === profile),
+    const reg = regionParam(q);
+    const trip = tripOf(reg.id, q.trip);
+    const { o, changes } = await optimiseTrip(q, reg.id, trip.id, profile);
+    return json(200, { ...o, region: reg.id, trip: trip.id, tripName: trip.name, origin: trip.origin, destination: trip.destination,
+      profileLabel: PROFILES[profile].label, weights: PROFILES[profile], changes,
       note: "Heuristic: forecast visibility, fog-formation ingredients (dew-point spread, humidity, wind, night), live crowd reports and road hazards. Not a validated model." }, 5);
+  }],
+
+  // ---------- plain-language advisory (Amazon Bedrock, rule-based fallback) ----------
+  ["GET", /^\/api\/advisory$/, async (e) => {
+    const q = e.queryStringParameters ?? {};
+    const profile = (q.profile === "health" ? "health" : "safety") as Profile;
+    const reg = regionParam(q);
+    const trip = tripOf(reg.id, q.trip);
+    const { o } = await optimiseTrip({}, reg.id, trip.id, profile);
+    const a = await advise(reg, trip, profile, o);
+    if (a.source === "bedrock") metrics.addMetric("AdvisoryBedrock", MetricUnit.Count, 1);
+    return json(200, a, 60);
   }],
 
   // ---------- road hazards from the camera detector ----------
@@ -253,7 +292,17 @@ const routes: [string, RegExp, Handler][] = [
   }],
 ];
 
+/** Gzip large JSON bodies for clients that accept it (the city hazard map is ~150 KB raw, ~11 KB gzipped).
+ *  On only where the host decodes base64 bodies (API Gateway): API_GZIP=on is set by the CDK stack. */
 export const handler = async (e: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
+  const out = await route(e);
+  if (process.env.API_GZIP !== "on" || typeof out !== "object" || out.isBase64Encoded || typeof out.body !== "string" || out.body.length < 2048) return out;
+  const accept = e.headers?.["accept-encoding"] ?? e.headers?.["Accept-Encoding"] ?? "";
+  if (!/\bgzip\b/.test(accept)) return out;
+  return { ...out, isBase64Encoded: true, body: gzipSync(out.body).toString("base64"), headers: { ...out.headers, "content-encoding": "gzip", vary: "accept-encoding" } };
+};
+
+async function route(e: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
   const method = e.requestContext.http.method;
   const path = e.rawPath.replace(/\/+$/, "");
   try {
@@ -270,4 +319,4 @@ export const handler = async (e: APIGatewayProxyEventV2): Promise<APIGatewayProx
   } finally {
     if (metrics.hasStoredMetrics()) metrics.publishStoredMetrics();
   }
-};
+}

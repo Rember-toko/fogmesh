@@ -1,6 +1,7 @@
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
-import { HazardCell, ROUTES, SAMPLE_POINTS, SOURCE_COLORS, TYPE_COLORS, severityColor } from "../lib/data";
+import { HazardCell, SOURCE_COLORS, TYPE_COLORS, severityColor } from "../lib/data";
+import { RouteDef, routesOf, regionById, ALL_SAMPLE_POINTS, currentRegion } from "../lib/region";
 import { currentScheme } from "../lib/theme";
 
 export type ColorMode = "severity" | "type";
@@ -23,10 +24,11 @@ export function hazardLayer(cells: HazardCell[], mode: ColorMode, id = "hazards"
   });
 }
 
-export function routesLayer(activeId?: string, recommendedId?: string) {
+/** Route lines for one trip (or the whole current region). */
+export function routesLayer(activeId?: string, recommendedId?: string, routes: RouteDef[] = routesOf(currentRegion())) {
   return new PathLayer({
     id: "routes",
-    data: ROUTES,
+    data: routes,
     getPath: (r: any) => r.coords,
     getColor: (r: any) => (r.id === activeId ? (currentScheme() === "dark" ? [245, 245, 247, 240] : [29, 29, 31, 235]) : r.id === recommendedId ? [52, 199, 89, 210] : [142, 142, 147, 110]),
     getWidth: (r: any) => (r.id === activeId ? 6 : 3.5),
@@ -34,14 +36,14 @@ export function routesLayer(activeId?: string, recommendedId?: string) {
     jointRounded: true,
     widthUnits: "pixels",
     pickable: false,
-    updateTriggers: { getColor: [activeId, recommendedId], getWidth: [activeId] },
+    updateTriggers: { getColor: [activeId, recommendedId, routes.length], getWidth: [activeId] },
   });
 }
 
-export function samplePointsLayer(visible = true) {
+export function samplePointsLayer(visible = true, region = currentRegion()) {
   return new ScatterplotLayer({
     id: "env-points",
-    data: SAMPLE_POINTS,
+    data: regionById(region).samplePoints.map((i) => ALL_SAMPLE_POINTS[i]),
     visible,
     getPosition: (p: any) => [p.lng, p.lat],
     getRadius: 4,
@@ -83,5 +85,22 @@ export function roadHazardsLayer(hs: { id: string; lat: number; lng: number; kin
     getRadius: 7, radiusUnits: "pixels",
     getFillColor: (h: any) => [...(HAZARD_RGB[h.kind] ?? [255, 255, 255]), Math.round(120 + 135 * h.confidence)] as [number, number, number, number],
     getLineColor: [0, 0, 0, 200], lineWidthMinPixels: 1.5, stroked: true,
+  });
+}
+
+/** Plain map overlay used on the dashboards: colour says what (fog / smog / both), strength says how bad. */
+export const PLAIN_RGB: Record<string, [number, number, number]> = {
+  fog: [94, 92, 230], smog: [255, 149, 0], mixed: [255, 45, 85], haze: [172, 142, 104], clear: [52, 199, 89], unknown: [142, 142, 147],
+};
+export function plainHexLayer(cells: HazardCell[], id = "hexes") {
+  return new H3HexagonLayer<HazardCell>({
+    id, data: cells, getHexagon: (d) => d.cell, extruded: false, stroked: false, pickable: true,
+    getFillColor: (d) => {
+      const c = PLAIN_RGB[d.type] ?? PLAIN_RGB.unknown;
+      const a = d.type === "clear" ? 22 : d.type === "haze" ? 55 + d.severity * 80 : 70 + Math.min(1, d.severity) * 170 * (0.5 + 0.5 * d.confidence);
+      return [c[0], c[1], c[2], Math.round(a)];
+    },
+    updateTriggers: { getFillColor: [cells.length] },
+    transitions: { getFillColor: 400 },
   });
 }
