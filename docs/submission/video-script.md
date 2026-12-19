@@ -1,40 +1,144 @@
-# FogMesh demo video: shot-by-shot script (target 2:45, hard limit under 3:00)
+# FogMesh demo video: team script (target 2:50, hard limit under 3:00)
 
-**Rules for the recording**
-- Record the **deployed** site (https://main.d1rfgvkfz9rlof.amplifyapp.com, AWS Amplify Hosting), not local mode. Judges must see AWS running.
-- Screen at 1920×1080 with browser zoom at 110%. Hide bookmarks and notifications.
-- Open these tabs in this order before you start:
-  1. Drive page on a phone-sized window, or Chrome DevTools device mode on a Pixel 7.
-  2. Live map page.
-  3. Plan page and Cameras page (let Cameras finish loading its models first).
-  4. What-if page.
-  5. AWS console: Lambda → Functions list (the FogMesh functions), then Amplify → fogmesh → deployments. (CloudWatch is not available on our Free-plan account, so don't open it.)
-  6. AWS console: Step Functions execution list.
-  7. AWS console: DynamoDB table `FogMesh`, explore items.
-- **2 minutes before recording:** press **Reset** in the Demo card. Start one scenario run (20 seeds × 4 fleets) so that a finished execution exists for shot 8.
-- Record the voice-over separately (phone voice memo is fine), then lay it over the screen recording. Speak slowly, about 140 words a minute.
-- Captions on. Every SIM screen must show its purple SIM / SIMULATED badge clearly.
+Three voices, one screen recording. **Salman** tells the driver's story, **Varun** explains what runs on AWS, and
+**Teammate 3** covers the city routing, cameras and simulations. Every number below was checked on the live AWS
+deployment on 19 Dec 2026.
 
-| # | Time | On screen | Voice-over |
+| Code | Who | Shots | Words |
 |---|---|---|---|
-| 1 | 0:00–0:12 | Home page hero ("See the fog before you’re in it.") as the title card. Fade to the Live map zoomed on the Yamuna Expressway. | "It's 5 AM on the Delhi–Agra expressway, and a truck driver is about to hit a fog bank a few kilometres wide. Weather models can't see patches that small. The drivers already on the road can." |
-| 2 | 0:12–0:22 | Live map with only the **Env feeds** chip on: cells coloured by live Open-Meteo PM2.5. Hover a cell to show the tooltip. | "FogMesh is a live digital twin of the corridor: 2,300 hexagons on four real routes, with live weather and air quality as the regional picture." |
-| 3 | 0:22–0:52 | Click **Run demo**. Simulated cars (purple) move; within about 30 s, hexes near km 72 turn orange, then red. The Warnings list fills with SIM rows. Toggle **Simulated** off and on once. | "Ten simulated cars, tagged SIM, drive into a fog bank. Their reports go through the real pipeline: API Gateway, SQS and a Lambda that fuses evidence into DynamoDB. The fog bank appears, more solid as confidence grows, and cars behind it are warned. Every record is real, simulated or environmental, and you can filter by each." |
-| 4 | 0:52–1:12 | Phone-sized **Drive** window. The banner reads **Dense fog ahead** (or **Fog ahead** for moderate fog), read aloud. Tap **Fog**: the toast shows "On the shared map in 0.8 s". | "The driver gets a spoken warning with advice for the hazard. One tap reports fog, and the app shows how long the report took to reach the map." |
-| 5 | 1:12–1:37 | Switch the top bar to **Bengaluru** (run its demo on Ops a minute earlier). **Plan**, trip Electronic City ↔ Whitefield: small fog hexes over Bellandur, "Take this route: Koramangala + Old Airport Road", the advisory, route bars, **When to leave**. Flip **Avoid fog ↔ Avoid smog**. | "The same twin runs a whole city. In Bengaluru, lake fog over Bellandur closes in on the Outer Ring Road. The routing dashboard compares every route for every departure over the next six hours, picks the one that avoids the fog, says why in plain words, and tells you when it's best to leave." |
-| 6 | 1:37–2:00 | **Cameras** page on the Hebbal camera feed (SAMPLE FEED badge): boxes on cars and people. Switch to **Potholes**: red pothole boxes and the alert. Drag **Add fog** up and watch detections thin out. | "Vision runs a DETR-style detector in the browser: vehicles, people, animals, and potholes from a model we fine-tuned. Nothing leaves the device. Add fog, and detections fade, which is exactly why FogMesh also asks drivers." |
-| 7 | 2:00–2:25 | **What-if** page: the three charts, then press play on the replay and flip **FogMesh map ↔ Synthetic truth**. | "Does it help? The scenario engine runs hundreds of synthetic nights in parallel with the same fusion code. With 40 cars, FogMesh caught 97% of fog banks; the weather model alone caught none, by design. These are simulated results, and the screen says so." |
-| 8 | 2:25–2:45 | AWS console, three quick cuts: the Step Functions execution graph (Map state, all green); the Lambda functions list and the Amplify deployment history; DynamoDB items (`CELL#live` and a `VEH` item with its TTL). | "It all runs on AWS in Mumbai: Amplify hosts the app, Step Functions runs the scenarios, Lambda and CloudWatch for the live pipeline, and DynamoDB for the twin, with short TTLs so we never store anyone's trip." |
-| 9 | 2:45–2:52 | Architecture diagram from the README, then the end card: repo URL, "Built with AWS CDK · Open-Meteo CC BY 4.0 · Amazon Location Service · D-FINE (Apache-2.0)". | "FogMesh: see the fog before you drive into it. Thanks for watching." |
+| **S** | Salman Zaheer (@salmanzaheerabdics23-wq) | 1, 2, 4 | about 110 |
+| **V** | Varun Ganekal (@Rember-toko) | 3, 8, 9 | about 140 |
+| **T** | Teammate 3 (add name) | 5, 6, 7 | about 140 |
 
-**Word count check:** the voice-over is about 390 words, about 2:45 at 140 words a minute. Speak briskly, or drop the last sentence of shot 3 if you run long.
+If the third teammate can't record, Varun reads shots 5–7.
 
-**Fallbacks while recording**
-- If the demo is slow to show fog, wait. The fog builds over about 15 ticks (30 s). Don't cut away early.
-- If a live scenario run is slow, the Scenarios page shows the precomputed run. It is labelled "Precomputed run (same engine)", and that's fine to show.
-- If the Amazon Location basemap fails to load, the dark fallback still shows routes and hexagons. Re-record later if time allows.
+---
 
-**Before upload**
-- Cut it to under 2:59. Export at 1080p.
-- Upload to YouTube as **Unlisted**. Then open the link in a private window while signed out, and check it plays and the captions work.
-- Put the YouTube link into the README and the writeup.
+## 1. Set up (30 minutes before)
+
+**Tools (all free on Windows)**
+- **Screen:** Recordly or OpenScreen, for automatic zoom on clicks. OBS also works; add zooms in the editor.
+- **Edit:** Clipchamp (built into Windows 11): cuts, captions, title cards and quiet background music.
+- **Voice:** each person records their own lines as a phone voice memo, in a quiet room, phone 20 cm from the mouth.
+  Name the files `01-S.m4a`, `03-V.m4a`, `05-T.m4a` and so on, by shot number.
+
+**Screen**
+- 1920×1080, 60 fps. Browser full screen (F11), zoom 110%, light theme, bookmarks bar hidden, notifications off (Focus).
+- Record the **AWS site**: https://main.d1rfgvkfz9rlof.amplifyapp.com. Never record localhost or the Cloudflare backup.
+- For shot 4, open the Drive page in a narrow window (about 430×900) or DevTools device mode (Pixel 7), so it reads as a phone.
+
+**Tabs, in this order**
+1. Home page
+2. Live map (`/ops`), top bar set to **Delhi–Agra**
+3. Drive (`/drive`), phone-sized window, Delhi–Agra
+4. Plan (`/routes`), Bengaluru
+5. Cameras (`/vision`): open it 2 minutes early so the models finish loading
+6. What-if (`/scenarios`)
+7. AWS console, region **Asia Pacific (Mumbai)**, logged in:
+   - Step Functions → `fogmesh-scenarios` → latest execution → **Graph view**
+   - DynamoDB → Tables → `FogMesh` → **Explore table items**
+   - Lambda → Functions (type `FogMesh` in the search box)
+   - Amplify → `fogmesh` → `main` → deployment history
+   - Do **not** open CloudWatch or Bedrock: the account can't use them yet, and the error page would show.
+
+**Data, in this order**
+1. T-10 min: Live map → **Reset**.
+2. T-10 min: What-if → **Run** (20 seeds × 4 fleets). It finishes in about 10 s and gives shot 8 a fresh green execution.
+3. T-3 min (only for shot 5): switch to **Bengaluru** → Live map → **Run demo**, switch back to **Delhi–Agra**.
+   The Bengaluru fog takes about 1.5 minutes to build, so it is ready when you reach shot 5.
+4. Shot 3 starts the Delhi–Agra demo live, on camera.
+
+Record each shot as its own clip. A shot that goes wrong is then cheap to redo.
+
+---
+
+## 2. Shot list
+
+| # | Time | Who | On screen (exact clicks) | Line |
+|---|---|---|---|---|
+| 1 | 0:00–0:14 | S | Home page title ("See the fog before you're in it."). Slow zoom. Cut to the Live map on Delhi–Agra. | "It's 5 AM on the Delhi–Agra expressway. A truck driver has 60 kilometres to go, and a fog bank three kilometres wide has just formed ahead. No weather app can see it. The cars that just drove through it can." |
+| 2 | 0:14–0:28 | S | Live map. Click the **Env feeds** chip so only live weather and air quality shows. Hover one hex to show its tooltip. | "This is FogMesh: a live twin of the corridor. Two thousand three hundred hexagons on four real routes, with live weather and air quality from Open-Meteo as the background picture." |
+| 3 | 0:28–0:58 | V | Click **Run demo**. Purple SIM cars move; within about 30 s the hexes near km 72 fill in blue and the **Warnings** list fills with SIM rows. Click **Simulated** off and on once. | "Here, ten simulated cars, clearly tagged SIM, drive into a fog bank. Each report goes through the real pipeline: API Gateway, an SQS queue, and a Lambda that fuses the evidence into DynamoDB. Watch the fog bank appear and firm up as confidence grows. Every record is real, simulated or environmental, and you can filter by each." |
+| 4 | 0:58–1:18 | S | Phone-sized **Drive**. Source **Demo** → **Start**. The banner reads **Dense fog ahead · in about 10 km** with three advice lines, read aloud. Tap **Fog**: the toast says "On the shared map in about 1 s". | "For our truck driver, this is what changes. A spoken warning, nearly ten kilometres before the fog, with what to do: slow down, low beams, keep a bigger gap. And if they see fog first, one tap puts it on the shared map in about a second, for everyone behind them." |
+| 5 | 1:18–1:43 | T | Top bar → **Bengaluru**. **Plan**, trip **Electronic City ↔ Whitefield**. Fog hexes over Bellandur. The card says **Take this route: Koramangala + Old Airport Road** with the reason. Flip **Avoid fog → Avoid smog** and back. Point at **When to leave**. | "The same twin runs a whole city. In Bengaluru, lake fog over Bellandur closes in on the Outer Ring Road. Plan compares every route for every departure over the next six hours, takes you around the fog for four extra minutes, says why in plain words, and tells you the best time to leave." |
+| 6 | 1:43–2:03 | T | **Cameras**, Hebbal camera (SAMPLE FEED badge): boxes on cars and people. Click **Potholes**: red boxes. Drag **Add fog** to the right and watch detections drop. | "Cameras add a second sense. A detector runs right in the browser: vehicles, people, animals, and potholes from a model we trained. The video never leaves the device. Now add fog, and the detections fade. That is exactly why FogMesh also asks drivers." |
+| 7 | 2:03–2:23 | T | **What-if**: the three charts, the **SIMULATED** badge, then play the replay and flip **FogMesh map ↔ Synthetic truth**. | "Does it help? Step Functions runs eighty synthetic nights in parallel, with the same fusion code. With forty cars reporting, FogMesh caught ninety-seven percent of fog banks, and cut unwarned time in low visibility about six times. These are simulated results, and the screen says so." |
+| 8 | 2:23–2:45 | V | AWS console, quick cuts (about 5 s each): Step Functions **Graph view** (Map state, all green) → DynamoDB items (`CELL#live` hazard cells and a `VEH` vehicle item, each with its `ttl`) → Lambda functions list → Amplify deployment history. | "All of it runs on AWS in Mumbai. Amplify hosts the app, API Gateway and Lambda take the reports, SQS absorbs bursts, DynamoDB holds the twin with short expiry times so we never keep anyone's trip, EventBridge pulls the weather every thirty minutes, and Step Functions runs the simulations." |
+| 9 | 2:45–2:55 | V | README architecture diagram (2 s), then the end card: **FogMesh** · repo URL · live URL · "Varun Ganekal · Salman Zaheer · Teammate 3". | "FogMesh. See the fog before you drive into it. Thanks for watching." |
+
+**Word count:** about 390 words, so 2:50 at 140 words a minute. If you run long, cut the last sentence of shot 3 first,
+then the "Now add fog" sentence of shot 6.
+
+---
+
+## 3. Lines by person (rehearse these)
+
+### Salman (S)
+1. "It's 5 AM on the Delhi–Agra expressway. A truck driver has 60 kilometres to go, and a fog bank three kilometres wide
+   has just formed ahead. No weather app can see it. The cars that just drove through it can."
+2. "This is FogMesh: a live twin of the corridor. Two thousand three hundred hexagons on four real routes, with live
+   weather and air quality from Open-Meteo as the background picture."
+4. "For our truck driver, this is what changes. A spoken warning, nearly ten kilometres before the fog, with what to do:
+   slow down, low beams, keep a bigger gap. And if they see fog first, one tap puts it on the shared map in about a
+   second, for everyone behind them."
+
+### Varun (V)
+3. "Here, ten simulated cars, clearly tagged SIM, drive into a fog bank. Each report goes through the real pipeline: API
+   Gateway, an SQS queue, and a Lambda that fuses the evidence into DynamoDB. Watch the fog bank appear and firm up as
+   confidence grows. Every record is real, simulated or environmental, and you can filter by each."
+8. "All of it runs on AWS in Mumbai. Amplify hosts the app, API Gateway and Lambda take the reports, SQS absorbs bursts,
+   DynamoDB holds the twin with short expiry times so we never keep anyone's trip, EventBridge pulls the weather every
+   thirty minutes, and Step Functions runs the simulations."
+9. "FogMesh. See the fog before you drive into it. Thanks for watching."
+
+### Teammate 3 (T)
+5. "The same twin runs a whole city. In Bengaluru, lake fog over Bellandur closes in on the Outer Ring Road. Plan
+   compares every route for every departure over the next six hours, takes you around the fog for four extra minutes,
+   says why in plain words, and tells you the best time to leave."
+6. "Cameras add a second sense. A detector runs right in the browser: vehicles, people, animals, and potholes from a
+   model we trained. The video never leaves the device. Now add fog, and the detections fade. That is exactly why
+   FogMesh also asks drivers."
+7. "Does it help? Step Functions runs eighty synthetic nights in parallel, with the same fusion code. With forty cars
+   reporting, FogMesh caught ninety-seven percent of fog banks, and cut unwarned time in low visibility about six times.
+   These are simulated results, and the screen says so."
+
+**Delivery:** smile slightly while speaking (it carries in the voice), pause one beat between sentences, and say numbers
+slowly. One clean take per shot is enough. Don't read all three shots in one go.
+
+---
+
+## 4. Edit (Clipchamp)
+1. Import the screen clips and the voice files. Put each voice file under its shot and trim the screen clip to match.
+2. Speed up any waiting (fog building, models loading) to 4–6× and put a small "4× speed" label in a corner.
+3. Add zooms on the moments that matter, if the recorder didn't: the warning banner, the toast time, "Take this route",
+   the 97% chart, the green Step Functions graph.
+4. Captions: Clipchamp's **Auto captions**, then fix the names (FogMesh, Bellandur, Koramangala, DynamoDB).
+5. Music: one quiet track from the Clipchamp library at about 10% volume, under the voice.
+6. Lower-third name tags the first time each person speaks: "Salman Zaheer · driver experience",
+   "Varun Ganekal · AWS architecture", "Teammate 3 · routing and simulation".
+7. Every SIM screen must show its purple SIM or SIMULATED badge. Don't crop it out.
+8. Export 1080p. Check the length is under **2:59**.
+
+---
+
+## 5. Upload and finish
+- YouTube → **Unlisted** (or Public). Title: **FogMesh: see the fog before you drive into it (AWS Winter Hacks)**.
+- Thumbnail: `docs/media/thumbnail.png`.
+- Description:
+  ```
+  FogMesh is a crowd-sensed fog and smog digital twin for Bengaluru and the Delhi–Agra highway, built serverless on AWS
+  (Amplify, API Gateway, Lambda, SQS, DynamoDB, EventBridge Scheduler, Step Functions, S3, Amazon Location Service).
+  Live: https://main.d1rfgvkfz9rlof.amplifyapp.com
+  Code: https://github.com/Rember-toko/fogmesh
+  Simulated vehicles and results are labelled SIM / SIMULATED in the video.
+  ```
+- Open the link in a private window while signed out, and check it plays with captions.
+- Put the link in the README (the `Demo video:` line, plus the thumbnail snippet in the comment under the GIF) and in the
+  writeup's first line.
+
+## Fallbacks while recording
+- Fog slow to appear: wait; it builds over about 30 s. Don't cut away early (speed it up in the edit).
+- No Drive warning: you are past the fog or too far before it. Press **Start** again; the warning appears inside 12 km.
+- Live scenario run slow: the What-if page shows the last finished run. That is fine to show.
+- Basemap doesn't load: the routes and hexes still show on the plain map. Reload the tab once.
+- Something broken on camera: Live map → **Reset**, wait 30 s, redo that shot only.

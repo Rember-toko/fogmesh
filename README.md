@@ -18,6 +18,12 @@ Two regions, one switch in the top bar:
 - **Delhi–Agra**: the highway corridor (resolution 8, about 0.7 km²), four routes, a 12 km look-ahead, and the scenario engine.
 
 > **Live on AWS (Amplify Hosting):** https://main.d1rfgvkfz9rlof.amplifyapp.com · Demo video: `<YouTube link>`
+
+![FogMesh on AWS: simulated cars report a fog bank on Bengaluru's Outer Ring Road, the hazard map fills in, Plan picks the route around it and Drive offers a one-tap switch](docs/media/demo.gif)
+
+*Recorded on the live AWS deployment (map part at 6× speed). Cars, fog and reports in this clip are simulated and labelled SIM.*
+<!-- After the YouTube upload, add the clickable thumbnail here:
+[![Watch the FogMesh demo (3 min)](docs/media/thumbnail.png)](https://youtu.be/VIDEO_ID) -->
 > Same stack through API Gateway directly: https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com
 > Labelled backup on Cloudflare's free plan (not the submission): https://fogmesh.shelf-inventory.workers.dev
 

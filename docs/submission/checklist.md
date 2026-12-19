@@ -7,18 +7,22 @@
 - [ ] Open SiteUrl on a phone. The Amazon Location basemap loads, not the plain dark fallback.
 - [ ] Live map → Env feed shows **OK**, updated within 30 minutes. Check both cities with the top-bar switch.
 - [ ] Drive → tap **Fog** → the toast shows "On the shared map in … s" → the cell appears on Ops.
-- [ ] Live map → **Run demo** (Delhi–Agra) → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
-- [ ] Bengaluru → Live map → **Run demo** → fog over Bellandur on the ORR; Plan → Electronic City ↔ Whitefield switches to Koramangala + Old Airport Road within about 2 min.
+- [x] Live map → **Run demo** (Delhi–Agra) → fog near km 72 within about 30 s, and SIM warnings appear in the feed. (19 Dec: 41 live cells; a car at km 60 got "Dense fog ahead, high, 9.7 km".)
+- [x] Bengaluru → Live map → **Run demo** → fog over Bellandur on the ORR; Plan → Electronic City ↔ Whitefield switches to Koramangala + Old Airport Road within about 2 min. (19 Dec, recorded in `docs/media/demo.gif`.)
 - [ ] Plan (Routes) → fits one screen on a laptop; trip picker, Avoid fog / Avoid smog, advisory, route bars and When to leave all show.
 - [ ] Cameras → a Bengaluru camera feed shows boxes within about 20 s; Potholes source shows pothole boxes; the HUD shows WASM ×N or WebGPU.
-- [ ] Scenarios → run 20 seeds × 4 fleets → SUCCEEDED, and the charts plus replay load from `/results/…`.
+- [x] Scenarios → run 20 seeds × 4 fleets → SUCCEEDED, and the charts plus replay load from `/results/…`. (19 Dec: 80 runs in 7 s; 40 cars → 97% of fog banks detected vs 0% without.)
 - [ ] If the dashboard was added: it shows data, and no alarms are in ALARM except feed alarms waiting for their first data.
 - [x] Load test run against the deployed stack; table in the README under "Benchmarks". Run `POST /api/demo/reset` before recording.
-- [ ] Check spend in Billing and the budget email. The expected total is a few dollars at most.
+- [x] Check spend in Billing and the budget email. (19 Dec: $0.00 so far, about $160 of Free-plan credits left.)
 
 ## Backup (Cloudflare, only if AWS fails on the day)
 - [x] `cd cloudflare && npm run deploy` → https://fogmesh.shelf-inventory.workers.dev serves the same app (health, demo, scenarios, optimiser, vision checked).
 - [ ] If used: say so in the writeup. The rules require AWS hosting, so the AWS URL stays the primary link.
+
+## Video
+- [ ] Record with the team script in [video-script.md](video-script.md): Salman shots 1, 2, 4; Varun 3, 8, 9; teammate 3 shots 5–7.
+- [ ] Upload to YouTube with `docs/media/thumbnail.png`; put the link in the README and writeup.
 
 ## Repo
 - [x] Commits authored as Varun Ganekal (GitHub noreply); local build and testing credited to @salmanzaheerabdics23-wq (README Team section and a Co-authored-by trailer).
