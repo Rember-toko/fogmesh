@@ -10,6 +10,8 @@ const STEP_M = 250; // resample polyline to ~250 m spacing
 const SAMPLE_EVERY_KM = 15; // weather/air sample point spacing
 
 const raw = JSON.parse(readFileSync(new URL("../data/routes_raw.json", import.meta.url)));
+// Extra alternatives forced with waypoints (scripts/fetch-routes.sh), appended after the three Amazon Location alternatives.
+try { raw.Routes.push(...JSON.parse(readFileSync(new URL("../data/routes_extra_raw.json", import.meta.url))).Routes); } catch { /* optional */ }
 
 const hav = (a, b) => {
   const R = 6371000, r = Math.PI / 180;
@@ -33,7 +35,7 @@ const label = (r) => {
   const l = (r.MajorRoadLabels || [])[0];
   return l?.RoadName?.Value || l?.RouteNumber?.Value || "Route";
 };
-const names = ["Yamuna Expressway", "NH-19 (old Agra road)", "Greater Noida + Yamuna Expressway"];
+const names = ["Yamuna Expressway", "NH-19 (old Agra road)", "Greater Noida + Yamuna Expressway", "NH-34 via Bulandshahr + Aligarh"];
 
 const samplePoints = [];
 const addSample = (pt) => {

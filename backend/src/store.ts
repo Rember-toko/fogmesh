@@ -6,11 +6,15 @@
 //   LOG       / <ts>#<id>   recent observation feed             TTL 1 h
 //   FEED      / open-meteo  feed health
 //   SCEN      / <id>        scenario run status
+//   FORECAST  / open-meteo  hourly forecast for the next 8 h (route optimiser)
+//   ROAD      / <minute>#<cell>#<kind>#<source>   road hazards from the camera detector (repeats in a minute merge)  TTL 6 h
+//   OPT       / last#<prof> last recommended route per profile; OPTCHG / <ts> change log  TTL 6 h
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, BatchGetCommand, BatchWriteCommand, UpdateCommand, QueryCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import { CellEvidence, EnvReading } from "./model.js";
+import type { Forecast, RoadHazard } from "./optimiser.js";
 
 export const TABLE = process.env.TABLE_NAME ?? "FogMesh";
 export const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
@@ -168,4 +172,53 @@ export async function getScenario(id: string) {
 export async function listScenarios() {
   const items = await queryAll("SCEN");
   return items.sort((a, b) => b.createdAt - a.createdAt).slice(0, 20);
+}
+
+// ---------- route optimiser ----------
+export async function putForecast(f: Forecast) {
+  await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk: "FORECAST", sk: "open-meteo", f } }));
+}
+export async function getForecast(): Promise<Forecast | null> {
+  const r = await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: "FORECAST", sk: "open-meteo" } }));
+  return (r.Item?.f as Forecast) ?? null;
+}
+
+export async function putRoadHazard(h: RoadHazard) {
+  await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk: "ROAD", sk: `${h.t}#${h.cell}#${h.kind}#${h.source}`, ...h, ttl: ttlIn(6 * 3600) } }));
+}
+export async function roadHazards(): Promise<RoadHazard[]> {
+  const now = Math.floor(Date.now() / 1000);
+  const items = await queryAll("ROAD", { ScanIndexForward: false, Limit: 200 });
+  return items.filter((i) => !i.ttl || i.ttl > now).map(({ pk, sk, ttl, ...h }) => h as RoadHazard);
+}
+export async function deleteSimRoadHazards() {
+  const items = await queryAll("ROAD");
+  const sim = items.filter((i) => i.source === "sim");
+  for (let i = 0; i < sim.length; i += 25) {
+    let req: any = { [TABLE]: sim.slice(i, i + 25).map((x) => ({ DeleteRequest: { Key: { pk: "ROAD", sk: x.sk } } })) };
+    for (let attempt = 0; req && Object.keys(req).length; attempt++) {
+      if (attempt > 5) throw new Error("could not delete all simulated road hazards (throttled)");
+      if (attempt) await new Promise((r) => setTimeout(r, 50 * 2 ** attempt));
+      const res = await ddb.send(new BatchWriteCommand({ RequestItems: req }));
+      req = res.UnprocessedItems;
+    }
+  }
+  return sim.length;
+}
+
+/** Remember the recommended route; if it changed, append to the change log and return the change. */
+export async function noteRecommendation(profile: string, routeId: string, why: string, now = Date.now()) {
+  const r = await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: "OPT", sk: `last#${profile}` } }));
+  const prev = r.Item?.routeId as string | undefined;
+  if (prev === routeId) return null;
+  await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk: "OPT", sk: `last#${profile}`, routeId, t: now } }));
+  if (!prev) return null;
+  const change = { t: now, profile, from: prev, to: routeId, why };
+  await ddb.send(new PutCommand({ TableName: TABLE, Item: { pk: "OPTCHG", sk: `${now}#${profile}`, ...change, ttl: ttlIn(6 * 3600) } }));
+  return change;
+}
+export async function recommendationChanges(limit = 20) {
+  const now = Math.floor(Date.now() / 1000);
+  const items = await queryAll("OPTCHG", { ScanIndexForward: false, Limit: limit });
+  return items.filter((i) => !i.ttl || i.ttl > now).map(({ pk, sk, ttl, ...c }) => c);
 }

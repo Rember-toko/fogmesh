@@ -12,6 +12,7 @@ import { warningsAhead, LOOKAHEAD_KM } from "../warnings.js";
 import { fuseAll, parseSources, toWire } from "../hazards.js";
 import { DEFAULT_PARAMS } from "../sim.js";
 import * as store from "../store.js";
+import { optimise, RoadHazard } from "../optimiser.js";
 
 const logger = new Logger({ serviceName: "fogmesh-api" });
 const metrics = new Metrics({ namespace: "FogMesh", serviceName: "api" });
@@ -202,8 +203,53 @@ const routes: [string, RegExp, Handler][] = [
   }],
 
   ["POST", /^\/api\/demo\/reset$/, async () => {
-    const n = await store.deleteSimEvidence();
-    return json(200, { clearedCells: n });
+    const [n, r] = await Promise.all([store.deleteSimEvidence(), store.deleteSimRoadHazards()]);
+    return json(200, { clearedCells: n, clearedRoadHazards: r });
+  }],
+
+  // ---------- route optimiser ----------
+  ["GET", /^\/api\/optimise$/, async (e) => {
+    const q = e.queryStringParameters ?? {};
+    const profile = (q.profile === "health" ? "health" : "safety") as Profile;
+    const [fused, fc, hz] = await Promise.all([loadFused(q), store.getForecast(), store.roadHazards()]);
+    const now = Date.now();
+    const o = optimise(profile, now, fc, (c) => fused.get(c), hz);
+    // Only the default view (all sources) writes the change log, so filtered views can't create fake "changes".
+    const change = q.sources ? false : await store.noteRecommendation(profile, o.bestNow, o.why, now);
+    if (change) metrics.addMetric("RecommendationChanged", MetricUnit.Count, 1);
+    const changes = await store.recommendationChanges();
+    return json(200, { ...o, profileLabel: PROFILES[profile].label, weights: PROFILES[profile], changes: changes.filter((c: any) => c.profile === profile),
+      note: "Heuristic: forecast visibility, fog-formation ingredients (dew-point spread, humidity, wind, night), live crowd reports and road hazards. Not a validated model." }, 5);
+  }],
+
+  // ---------- road hazards from the camera detector ----------
+  ["POST", /^\/api\/road-hazards$/, async (e) => {
+    const b = parseBody(e);
+    if (!b || typeof b !== "object") throw new HttpError(400, "body must be a JSON object");
+    if (Array.isArray(b.hazards) && b.hazards.length > 20) throw new HttpError(400, "at most 20 hazards per request");
+    const list: any[] = Array.isArray(b.hazards) ? b.hazards : [b];
+    const now = Date.now();
+    // Validate the whole batch before writing anything, so a bad entry can't leave a half-saved batch behind.
+    const saved: RoadHazard[] = list.map((raw) => {
+      if (!raw || typeof raw !== "object") throw new HttpError(400, "each hazard must be an object");
+      const kind = ["pothole", "obstacle", "animal", "vehicle"].includes(raw.kind) ? raw.kind : null;
+      if (!kind) throw new HttpError(400, "kind must be pothole, obstacle, animal or vehicle");
+      const lat = num(raw.lat, 5, 40, "lat"), lng = num(raw.lng, 65, 100, "lng");
+      // Privacy: stored and published at ~100 m precision and minute resolution, never the reporter's exact fix.
+      return {
+        id: randomUUID().slice(0, 8), kind, lat: +lat.toFixed(3), lng: +lng.toFixed(3), cell: cellOf(lat, lng),
+        confidence: +num(raw.confidence, 0, 1, "confidence").toFixed(2), source: raw.source === "real" ? "real" : "sim",
+        t: Math.floor(now / 60_000) * 60_000,
+      } as RoadHazard;
+    });
+    for (const h of saved) await store.putRoadHazard(h);
+    await store.putLog(saved.map((h) => ({ id: h.id, source: h.source, kind: `camera_${h.kind}`, cell: h.cell, t: h.t, visibilityIdx: null })));
+    metrics.addMetric("RoadHazardsReported", MetricUnit.Count, saved.length);
+    return json(202, { accepted: saved.length, hazards: saved });
+  }],
+
+  ["GET", /^\/api\/road-hazards$/, async () => {
+    return json(200, { hazards: await store.roadHazards() }, 2);
   }],
 ];
 
