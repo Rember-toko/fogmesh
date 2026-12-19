@@ -235,14 +235,26 @@ export class FogMeshStack extends Stack {
     const siteHost = dist ? dist.distributionDomainName : amplifyHost;
 
     // ---------------- Maps: Amazon Location Service API key (tiles only, locked to our domain) ----------------
-    const mapKey = new location.CfnAPIKey(this, "MapsKey", {
+    // The original key stays exactly as first deployed: Amazon Location refuses to narrow or change a key that was
+    // used in the last 7 days (even with ForceUpdate via CloudFormation). The app now uses MapsKeyV2, which adds Amplify.
+    new location.CfnAPIKey(this, "MapsKey", {
       keyName: "fogmesh-maps",
       description: "Map tiles for the FogMesh web app",
       noExpiry: true,
       restrictions: {
         allowActions: ["geo-maps:GetTile", "geo-maps:GetStaticMap"],
         allowResources: [`arn:aws:geo-maps:${Aws.REGION}::provider/default`],
-        allowReferers: [`https://${siteHost}/*`, `https://${amplifyHost}/*`, `https://${apiHost}/*`, "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
+        allowReferers: [`https://${apiHost}/*`, "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
+      },
+    });
+    const mapKey = new location.CfnAPIKey(this, "MapsKeyV2", {
+      keyName: "fogmesh-maps-v2",
+      description: "Map tiles for the FogMesh web app (Amplify, API Gateway, local dev)",
+      noExpiry: true,
+      restrictions: {
+        allowActions: ["geo-maps:GetTile", "geo-maps:GetStaticMap"],
+        allowResources: [`arn:aws:geo-maps:${Aws.REGION}::provider/default`],
+        allowReferers: [...new Set([`https://${siteHost}/*`, `https://${amplifyHost}/*`, `https://${apiHost}/*`]), "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
       },
     });
     const keyValue = new cr.AwsCustomResource(this, "MapsKeyValue", {

@@ -1,14 +1,16 @@
 # Pre-submit checklist (deadline Sun 20 Dec 2026, 23:59 IST; aim for 20:00)
 
 ## Deploy and verify (AWS)
-- [x] `bash scripts/deploy.sh` finishes and prints SiteUrl (https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com). No bootstrap, CloudFront or SSM needed.
+- [x] `bash scripts/deploy.sh` deploys the stack and the Amplify site: https://main.d1rfgvkfz9rlof.amplifyapp.com (API Gateway URL https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com still works). No bootstrap, CloudFront or SSM needed.
+- [ ] Bedrock: `aws bedrock-runtime converse --region ap-south-1 --model-id in.anthropic.claude-haiku-5-5 ...` works (on 19 Dec it returned "Operation not allowed"). Then Routes shows "Written by Amazon Bedrock".
 - [ ] Optional, once CloudWatch is enabled on the account (`aws cloudwatch describe-alarms` works): re-run `bash scripts/deploy.sh` to add the alarms and the `FogMesh` dashboard.
 - [ ] Open SiteUrl on a phone. The Amazon Location basemap loads, not the plain dark fallback.
-- [ ] Ops → Env feed shows **OK**, updated within 15 minutes.
+- [ ] Ops → Env feed shows **OK**, updated within 30 minutes. Check both cities with the top-bar switch.
 - [ ] Drive → tap **Fog** → the toast shows "On the shared map in … s" → the cell appears on Ops.
-- [ ] Ops → **Run demo** → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
-- [ ] Routes → a recommended route with a "why" line and the When-to-leave chart; Safety/Health flip works.
-- [ ] Vision → City clip shows boxes within about 20 s; Potholes source shows pothole boxes; the HUD shows WASM ×N or WebGPU.
+- [ ] Ops → **Run demo** (Delhi–Agra) → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
+- [ ] Bengaluru → Ops → **Run demo** → fog over Bellandur on the ORR; Routes → Electronic City ↔ Whitefield switches to Koramangala + Old Airport Road within about 2 min.
+- [ ] Routes → fits one screen on a laptop; trip picker, Avoid fog / Avoid smog, advisory, route bars and When to leave all show.
+- [ ] Vision → a Bengaluru camera feed shows boxes within about 20 s; Potholes source shows pothole boxes; the HUD shows WASM ×N or WebGPU.
 - [ ] Scenarios → run 20 seeds × 4 fleets → SUCCEEDED, and the charts plus replay load from `/results/…`.
 - [ ] If the dashboard was added: it shows data, and no alarms are in ALARM except feed alarms waiting for their first data.
 - [x] Load test run against the deployed stack; table in the README under "Benchmarks". Run `POST /api/demo/reset` before recording.

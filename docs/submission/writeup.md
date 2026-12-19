@@ -1,7 +1,7 @@
 # FogMesh: writeup
 
 > Paste-ready text for the submission form. Fill in the `<…>` links after deploying and uploading.
-> Live site: https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com · Video: `<YouTube URL>` · Repo: `<GitHub URL>`
+> Live site (AWS Amplify Hosting): https://main.d1rfgvkfz9rlof.amplifyapp.com · Video: `<YouTube URL>` · Repo: `<GitHub URL>`
 
 ## Problem
 - Every winter, the Delhi–Agra corridor gets two hazards that look alike from the driver's seat:
@@ -14,18 +14,22 @@
   - A corridor operations desk, who needs to see where the fog is now and how confident the picture is.
 
 ## What we built
-FogMesh is a live digital twin of fog and smog for four real Delhi–Agra routes. It is indexed on 2,309 H3 hexagons (resolution 8, about 0.7 km²).
+FogMesh is a live digital twin of fog and smog for two regions, switched from the top bar:
+- **Delhi–Agra:** four real highway routes on 2,309 H3 hexagons (resolution 8, about 0.7 km²).
+- **Bengaluru:** the whole city on 3,868 small hexagons (resolution 9, about 0.1 km²), with two fixed key trips (MG Road ↔ Kempegowda Airport, Electronic City ↔ Whitefield) and 3–4 Amazon Location routes each.
 
 - **Driver PWA (Drive):** installable and mobile-first.
   - It follows your GPS position along the route.
   - It warns you, by voice and vibration, of fog or smog in the next 12 km. The advice depends on the hazard: slow down and use low beams for fog; recirculate air for smog.
   - One-tap reports: Fog, Smoke/smog or Clear. Each report shows its own tap-to-map time.
   - It ranks the four routes under a **Safety first** or **Health first** profile.
-- **Route optimiser (Routes):** picks the route with the least fog and smog, now and for every departure over the next 6 hours.
+- **Routing dashboard (Routes):** one screen, no scrolling. Pick a trip and *Avoid fog* or *Avoid smog*; see the small-hex map, the route to take, every route compared by minutes, fog and smog, and the best time to leave over the next 6 hours.
+  - A two-sentence plain-language advisory is written by **Amazon Bedrock** (Claude Haiku, Converse API) from the optimiser's numbers only. If Bedrock is unavailable, a rule-based summary is shown and labelled as such.
   - Each cell is scored with the forecast *for the hour you would reach it* (visibility, plus a fog-formation signal from dew-point spread, humidity, calm wind and night), plus live crowd reports that fade with time to arrival.
   - It shows expected time, risk-km, low-visibility km, the worst stretch, PM2.5 exposure, road hazards and confidence per route, and when it is best to leave.
   - Whenever the recommendation changes, it says why, logs it, and can speak it.
-- **On-device vision (Vision):** a DETR-family detector (D-FINE nano) runs in the browser on dashcam clips, the phone camera or an upload.
+- **On-device vision (Vision):** a DETR-family detector (D-FINE nano) runs in the browser on switchable example camera feeds, the phone camera or an upload.
+  - The live-camera prototype replays real Bengaluru traffic-camera footage (Hebbal on Bellary Road, Banashankari; CC BY-SA 4.0) as live feeds, labelled SAMPLE FEED. Hazards from a feed are reported at that camera's position, tagged SIM.
   - Boxes for cars, two-wheelers, buses, trucks, people, animals and potholes, at about 4–5 frames per second on a laptop, with no frame leaving the device.
   - The pothole model is our own fine-tune (D-FINE nano on 600 public pothole photos, with synthetic fog augmentation): mAP50 0.79 on 66 held-out photos, 0.76 under heavy synthetic fog. Not yet tested on real foggy roads.
   - Potholes, animals and people in the driving path that persist for 3 frames raise an alert and can be reported to the shared map, where the optimiser counts them.
@@ -42,7 +46,7 @@ FogMesh is a live digital twin of fog and smog for four real Delhi–Agra routes
 
 **How the fusion works:**
 - Each hexagon keeps decaying evidence per source. Reports fade with a 20-minute time constant for fog and 3 hours for smog.
-- Open-Meteo weather and CAMS PM2.5 for 40 sample points act as a weak prior. An 8-hour hourly forecast per point feeds the route optimiser.
+- Open-Meteo weather and CAMS PM2.5 for 56 sample points (40 on the highway, 16 across Bengaluru, blended by inverse distance in the city) act as a weak prior. An 8-hour hourly forecast per point feeds the route optimiser.
 - The map shows an estimate *and* a confidence for each cell.
 - Hazard types come from transparent rules, not a trained classifier, and the UI says so.
 
@@ -60,10 +64,12 @@ Everything runs serverless in `ap-south-1` (Mumbai) and is deployed with one AWS
 | Absorb bursts of reports | **Amazon SQS** + DLQ | Decouples ingest from fusion; partial-batch failure; DLQ alarm |
 | Compute | **AWS Lambda** (Node 22, arm64) | API, fusion consumer, feed puller, scenario workers, demo pump |
 | Live twin state | **Amazon DynamoDB** (single table, TTL) | Per-cell evidence with optimistic concurrency; TTLs enforce privacy |
-| Scheduled weather and air-quality pulls | **Amazon EventBridge Scheduler** | Every 15 minutes, within Open-Meteo's limits |
+| Scheduled weather and air-quality pulls | **Amazon EventBridge Scheduler** | Every 30 minutes, within Open-Meteo's free daily quota |
+| Plain-language driver advisory | **Amazon Bedrock** (Converse, Claude Haiku via the India inference profile) | Facts in, two sentences out; cached 10 min per situation; labelled rule-based fallback |
 | Scenario fan-out | **AWS Step Functions** (Map, concurrency 3) | Visible, retryable parallel simulation with a failure path |
-| Routes and basemap | **Amazon Location Service** | Real alternative routes Delhi → Agra; map tiles through an API key restricted to our domain |
-| Hosting and results | **Amazon API Gateway** + **AWS Lambda** + **Amazon S3** | One HTTPS domain: `/api/*` to the API, every other path to a static Lambda that gzips the PWA and `/results/*` from a private bucket (CloudFront is an optional switch) |
+| Routes and basemap | **Amazon Location Service** | Real alternative routes (Delhi → Agra and the two Bengaluru trips), fetched once; map tiles through an API key restricted to our domains |
+| Web app hosting | **AWS Amplify Hosting** | Serves the PWA with the COOP/COEP headers the in-browser detector needs, and rewrites `/api/*` and `/results/*` to API Gateway, so there is one origin and no CORS |
+| Results and fallback front door | **Amazon S3** (private) + a static **Lambda** behind API Gateway | Scenario results, and the same app on the API Gateway URL |
 | Observability | **Amazon CloudWatch** (Logs, EMF metrics; dashboard and alarms when enabled) + **AWS X-Ray** | Ingest-to-fused latency, warnings issued, feed health, DLQ depth |
 | Cost guard | **AWS Budgets** | $40 monthly budget with email alerts |
 

@@ -49,11 +49,11 @@ with zipfile.ZipFile(dst,'w',zipfile.ZIP_DEFLATED) as z:
     for root,_,files in os.walk(src):
         for f in files:
             p=os.path.join(root,f); z.write(p, os.path.relpath(p,src).replace(os.sep,'/'))" "$STAGE" "$ZIP"
-  read -r JOB URL < <(aws amplify create-deployment --app-id "$APP_ID" --branch-name main --query '[jobId,zipUploadUrl]' --output text)
+  read -r JOB URL < <(aws amplify create-deployment --app-id "$APP_ID" --branch-name main --query '[jobId,zipUploadUrl]' --output text | tr -d '\r')
   curl -sf -X PUT -H "Content-Type: application/zip" --upload-file "$ZIP" "$URL" >/dev/null
   aws amplify start-deployment --app-id "$APP_ID" --branch-name main --job-id "$JOB" >/dev/null
   for i in $(seq 1 60); do
-    ST=$(aws amplify get-job --app-id "$APP_ID" --branch-name main --job-id "$JOB" --query 'job.summary.status' --output text)
+    ST=$(aws amplify get-job --app-id "$APP_ID" --branch-name main --job-id "$JOB" --query 'job.summary.status' --output text | tr -d '\r')
     case "$ST" in SUCCEED) echo "Amplify deployment $JOB succeeded"; break;; FAILED|CANCELLED) echo "Amplify deployment $JOB: $ST" >&2; break;; esac
     sleep 5
   done

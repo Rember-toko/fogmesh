@@ -6,7 +6,7 @@
 //   Step Functions   -> a job record + Durable Object alarms, two runs per alarm (stays far below CPU limits)
 //   Lambda async     -> the demo pump, run in the object while it is alive
 //   S3 results       -> storage keys "o:<key>", served at /results/*
-//   EventBridge cron -> a Workers cron trigger calls /internal/feeds every 15 min
+//   EventBridge cron -> a Workers cron trigger calls /internal/feeds hourly (Open-Meteo free quota)
 import "../../backend/local/env.js"; // must come first: the handlers read their environment at import time
 import { DurableObject } from "cloudflare:workers";
 import { installFakes, queue, objects, dirty, dirtyObjects, snapshotPartition, restorePartition } from "../../backend/local/fakes.js";

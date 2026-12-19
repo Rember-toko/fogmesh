@@ -1,6 +1,6 @@
 # FogMesh: see the fog before you drive into it
 
-**A crowd-sensed fog and smog digital twin of the Delhi–Agra highway corridor, built serverless on AWS.**
+**A crowd-sensed fog and smog digital twin for Bengaluru and the Delhi–Agra highway, built serverless on AWS.**
 
 Every winter night, families drive home on North Indian expressways through fog banks that appear in minutes and
 smog that hangs for days. Weather models see the smog, but they can't see a 3 km fog bank that formed ten minutes ago.
@@ -11,14 +11,22 @@ weather and air-quality feeds into a shared H3 hazard map with confidence scores
 warnings for the next 12 km and routes scored for **Safety first** or **Health first**. A scenario engine replays
 synthetic nights across many random seeds to compare *with* vs *without* FogMesh.
 
-> Live: https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com · Demo video: `<YouTube link>`
+Two regions, one switch in the top bar:
+- **Bengaluru** (default): small H3 hexes (resolution 9, about 0.1 km², 3,868 cells) across the city, two fixed key trips
+  (MG Road ↔ Kempegowda Airport, Electronic City ↔ Whitefield) with 3–4 Amazon Location routes each, and a 5 km warning look-ahead.
+  The scripted demo puts lake fog over Bellandur on the Outer Ring Road; the safety pick moves to Koramangala + Old Airport Road.
+- **Delhi–Agra**: the highway corridor (resolution 8, about 0.7 km²), four routes, a 12 km look-ahead, and the scenario engine.
+
+> **Live on AWS (Amplify Hosting):** https://main.d1rfgvkfz9rlof.amplifyapp.com · Demo video: `<YouTube link>`
+> Same stack through API Gateway directly: https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com
+> Labelled backup on Cloudflare's free plan (not the submission): https://fogmesh.shelf-inventory.workers.dev
 
 ## What you can do
 | Screen | For | What it shows |
 |---|---|---|
 | **Drive** (`/drive`, installable PWA) | the driver | full-screen warning banner + voice, one-tap *Fog / Smog / Clear* reports (with measured tap-to-map latency), route alternatives scored live |
-| **Routes** (`/routes`) | driver / planner | the route optimiser: least fog-and-smog route now and over the next 6 h of departures, risk-km, low-visibility km, worst stretch, PM2.5 exposure, confidence, and a log of every time the recommendation changed (with optional voice) |
-| **Vision** (`/vision`) | driver | on-device object detection (D-FINE, a DETR-family detector) on dashcam clips, the phone camera or an upload: boxes for vehicles, people, animals and potholes, a synthetic fog slider, and confirmed hazards in the driving path reported to the map |
+| **Routes** (`/routes`) | driver / planner | one-screen routing dashboard: pick a trip and *Avoid fog* or *Avoid smog*; a small-hex fog/smog map, the route to take with a two-sentence plain-language advisory (Amazon Bedrock, or a labelled rule-based summary), every route compared by minutes, fog and smog, and the best time to leave in the next 6 h |
+| **Vision** (`/vision`) | driver / operator | on-device object detection (D-FINE, a DETR-family detector) on switchable example camera feeds (Bengaluru traffic cameras at Hebbal and Banashankari, replayed as a live-camera prototype and labelled SAMPLE FEED), the phone camera or an upload: boxes for vehicles, people, animals and potholes, a synthetic fog slider, and confirmed hazards reported to the map at the camera's position |
 | **Operations** (`/ops`) | highway operator / judge | live H3 map coloured by severity (opacity = confidence), vehicles, REAL/SIM/ENV filters, system health, warning + observation feeds, one-click demo |
 | **Scenarios** (`/scenarios`) | planner | knobs → Step Functions fans out N seeds × fleet sizes → with-vs-without charts (mean ± sd) and a replay vs synthetic truth |
 
@@ -30,14 +38,16 @@ flowchart LR
     PWA[Driver PWA]
     OPS[Ops dashboard]
   end
-  PWA & OPS --> APIGW[API Gateway HTTP API]
+  PWA & OPS --> AMP[Amplify Hosting: web app + rewrites]
+  AMP -- /api/* , /results/* --> APIGW[API Gateway HTTP API]
   APIGW -- /api/* --> API[Lambda: api]
   APIGW -- everything else --> STATIC[Lambda: static, gzip] --> S3[(S3: web app + results, private)]
   API -- observations --> SQS[[SQS + DLQ]]
   SQS --> FUSE[Lambda: fuse]
   FUSE --> DDB[(DynamoDB single table, TTL)]
   API <--> DDB
-  SCHED[EventBridge Scheduler 15 min] --> FEEDS[Lambda: feeds] --> OM[(Open-Meteo weather + air quality)]
+  SCHED[EventBridge Scheduler 30 min] --> FEEDS[Lambda: feeds] --> OM[(Open-Meteo weather + air quality)]
+  API -- advisory --> BR[Amazon Bedrock: Claude Haiku, Converse]
   FEEDS --> DDB
   API -- start --> SFN[Step Functions Map: seeds × fleets]
   SFN --> WORK[Lambda: scenario worker] --> S3
@@ -56,7 +66,9 @@ flowchart LR
 | SQS + DLQ | Decouples ingest from fusion; absorbs bursts; partial-batch retries | Kinesis (overkill, hourly shard cost) |
 | Lambda (Node 22, arm64) | All compute is bursty and short | ECS/Fargate (always-on cost) |
 | DynamoDB on-demand + TTL | Key-value per H3 cell; TTL deletes positions after 10 min and evidence after 6 h | RDS/Aurora (always-on cost), Timestream |
-| EventBridge Scheduler | 15-min feed pulls with retries | cron on a server |
+| EventBridge Scheduler | Feed pulls every 30 min with retries (56 weather/air points stay inside Open-Meteo's free daily quota) | cron on a server |
+| Amplify Hosting | Serves the web app (manual zip deployment from `scripts/deploy.sh`, no Git build needed), rewrites `/api/*` to API Gateway, sets the COOP/COEP headers the in-browser detector needs | S3 website (no HTTPS), CloudFront (not enabled on our account) |
+| Amazon Bedrock (Converse, Claude Haiku via the `in.` inference profile) | Turns the optimiser's numbers into a two-sentence advisory. Only the computed facts are sent, the prompt forbids new numbers, answers are cached for 10 min per situation, and any failure falls back to a rule-based text that is labelled as such | free-text generation in the browser |
 | Step Functions (Map) | Parallel fan-out of seeds × fleet sizes, retries, a visible execution graph | one big Lambda (timeouts, no parallelism) |
 | Amazon Location Service | Map tiles (API key restricted to our domain) and real route alternatives (Routes v2) | third-party map vendors (not allowed) |
 | CloudWatch + X-Ray | Logs with EMF metrics (p50/p95 ingest→fused latency, warnings, feed health), traces. Alarms and the `FogMesh` dashboard are deployed automatically once the account's CloudWatch API is enabled | – |
@@ -235,5 +247,14 @@ scripts/                  data prep, precompute, deploy, load test
 ```
 
 Submission material: [writeup](docs/submission/writeup.md), [video script](docs/submission/video-script.md), [checklist](docs/submission/checklist.md).
+
+## How we built it
+We built and tested everything locally first (`npm run local` runs every Lambda handler against in-memory stand-ins),
+then deployed to AWS and pushed to this repository only what worked end to end. AI coding assistants were used during
+development; they are listed in [CREDITS.md](CREDITS.md).
+
+Bedrock status at submission time: the advisory code, IAM policy and inference-profile ID are deployed, but our new
+account was still restricted for model invocation (`Operation not allowed`), so the live site shows the rule-based
+summary, labelled "Rule-based summary" in the UI. It switches to Bedrock automatically once access is granted.
 
 See [CREDITS.md](CREDITS.md) for third-party data, libraries and the AI tools used. Licence: [MIT](LICENSE).
