@@ -7,12 +7,18 @@
     "web"
   ],
   "scripts": {
+    "start": "node scripts/dev.mjs",
+    "start:aws": "node scripts/dev.mjs --aws",
     "test": "npm run test -w backend",
-    "build:web": "npm run build -w web",
-    "deploy": "npm run build:web && npm run deploy -w infra",
+    "build": "npm run build -w web",
+    "deploy": "bash scripts/deploy.sh",
     "local": "npm run local -w backend"
   },
   "overrides": {
     "rollup": "npm:@rollup/wasm-node@^4.24.0"
+  },
+  "description": "Fog- and smog-aware navigation for drivers in India, on AWS",
+  "engines": {
+    "node": ">=20"
   }
 }
