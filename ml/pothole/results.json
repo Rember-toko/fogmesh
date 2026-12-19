@@ -1,0 +1,9 @@
+{
+  "model": "web/public/models/pothole-dfine-n.onnx",
+  "base": "ustc-community/dfine-nano-coco (D-FINE nano, COCO, Apache-2.0)",
+  "data": "MakeML Potholes (Kaggle andrewmvd/pothole-detection, DbCL v1.0): 599 train / 66 held-out images, seed 7",
+  "training": { "epochs": 40, "batch": 4, "gpu": "RTX 3050 Laptop 4 GB", "minutes": 47, "augmentation": "flip, brightness/contrast, synthetic fog" },
+  "pytorch_held_out": { "clear": { "map50": 0.7895, "map": 0.5397 }, "fog_0.3": { "map50": 0.7941, "map": 0.5339 }, "fog_0.5": { "map50": 0.7601, "map": 0.5082 } },
+  "onnx_held_out_browser_pipeline": { "clear": { "map50": 0.7875, "map": 0.5383 }, "fog_0.3": { "map50": 0.7942, "map": 0.5344 }, "fog_0.5": { "map50": 0.7612, "map": 0.5093 } },
+  "note": "Synthetic fog only; not evaluated on real foggy roads or Indian highway footage."
+}

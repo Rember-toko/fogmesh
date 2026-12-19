@@ -1,0 +1,11 @@
+# Cloudflare static-asset headers (the AWS static Lambda sets the same ones).
+# Cross-origin isolation lets ONNX Runtime Web run multi-threaded WASM for on-device detection.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+/models/*
+  Cache-Control: public, max-age=86400
+/samples/*
+  Cache-Control: public, max-age=86400

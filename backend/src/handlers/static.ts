@@ -1,7 +1,8 @@
 // Serves the web app (and scenario results) from the private S3 bucket through API Gateway.
 // Used as the HTTPS front door when CloudFront is not available on the account; same origin as /api.
 import { gzipSync } from "node:zlib";
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 
 const s3 = new S3Client({});
@@ -12,13 +13,18 @@ const TYPES: Record<string, string> = {
   css: "text/css; charset=utf-8", json: "application/json; charset=utf-8", webmanifest: "application/manifest+json",
   svg: "image/svg+xml", png: "image/png", ico: "image/x-icon", webp: "image/webp", jpg: "image/jpeg",
   txt: "text/plain; charset=utf-8", map: "application/json", woff2: "font/woff2",
+  mp4: "video/mp4", webm: "video/webm", onnx: "application/octet-stream", wasm: "application/wasm",
 };
 const GZ = new Map<string, Buffer>(); // warm-container cache of compressed files
 const TEXT = /^(text\/|application\/(json|manifest\+json)|image\/svg)/;
 
+// Cross-origin isolation (multi-threaded WASM for the on-device detector). All cross-origin fetches use CORS.
+const ISOLATION = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" };
+
 function cacheFor(key: string): string {
   if (key.startsWith("assets/")) return "public, max-age=31536000, immutable"; // hashed file names
   if (key.startsWith("results/")) return "public, max-age=60";
+  if (key.startsWith("models/") || key.startsWith("samples/")) return "public, max-age=86400";
   return "no-cache"; // index.html, config.json, sw.js, manifest
 }
 
@@ -40,6 +46,15 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
   if (key.includes("..")) return { statusCode: 400, body: "Bad path" };
   if (key === "" || key.endsWith("/")) key += "index.html";
 
+  // Lambda responses are capped at 6 MB: large files (the ONNX detection models) get a short-lived signed S3 link.
+  if (/^(models|samples)\//.test(key)) {
+    const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key })).catch(() => null);
+    if (head && (head.ContentLength ?? 0) > 4_500_000) {
+      const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 3600 });
+      return { statusCode: 302, headers: { location: url, "cache-control": "private, max-age=600" } };
+    }
+  }
+
   let file = await get(key);
   // SPA fallback: extension-less paths (/drive, /ops, ...) render the app shell.
   if (!file && !/\.[a-z0-9]+$/i.test(key)) { key = "index.html"; file = await get(key); }
@@ -58,7 +73,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
     if (!z) { z = gzipSync(file.bytes, { level: 6 }); GZ.set(cacheKey, z); }
     return {
       statusCode: 200,
-      headers: { "content-type": type, "content-encoding": "gzip", vary: "accept-encoding", "cache-control": cacheFor(key), ...(file.etag ? { etag: file.etag } : {}), "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" },
+      headers: { ...ISOLATION, "content-type": type, "content-encoding": "gzip", vary: "accept-encoding", "cache-control": cacheFor(key), ...(file.etag ? { etag: file.etag } : {}), "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" },
       isBase64Encoded: true,
       body: method === "HEAD" ? "" : z.toString("base64"),
     };
@@ -66,6 +81,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
   return {
     statusCode: 200,
     headers: {
+      ...ISOLATION,
       vary: "accept-encoding",
       "content-type": type,
       "cache-control": cacheFor(key),

@@ -42,6 +42,8 @@ export class FogMeshStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
       lifecycleRules: [{ prefix: "results/", expiration: Duration.days(14) }],
+      // Large files (ONNX models, sample clips) are served by signed redirect; the browser fetches them cross-origin.
+      cors: [{ allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.HEAD], allowedOrigins: ["*"], allowedHeaders: ["*"], maxAge: 3600 }],
     });
 
     // ---------------- Compute ----------------
@@ -73,7 +75,7 @@ export class FogMeshStack extends Stack {
     }));
     table.grantReadWriteData(fuseFn);
 
-    const feedsFn = fn("FeedsFn", "feeds.ts", "handler", { timeout: Duration.seconds(30) });
+    const feedsFn = fn("FeedsFn", "feeds.ts", "handler", { timeout: Duration.seconds(90) });
     table.grantReadWriteData(feedsFn);
 
     const schedulerGroup = new scheduler.ScheduleGroup(this, "Schedules", { scheduleGroupName: "fogmesh", removalPolicy: RemovalPolicy.DESTROY });

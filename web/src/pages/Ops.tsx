@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { MapView } from "../components/MapView";
-import { hazardLayer, routesLayer, samplePointsLayer, vehiclesLayer, ColorMode } from "../components/layers";
+import { hazardLayer, routesLayer, samplePointsLayer, vehiclesLayer, roadHazardsLayer, ColorMode } from "../components/layers";
 import { SourceTag, Spinner, Empty, ErrorBox, Stat, Segmented } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { api, post, latencies, p50 } from "../lib/api";
@@ -23,6 +23,7 @@ export default function Ops() {
   const vehicles = usePoll(() => api<{ vehicles: any[] }>("/vehicles"), 3000);
   const feed = usePoll(() => api<{ warnings: any[]; observations: any[] }>("/feed"), 4000);
   const health = usePoll(() => api<any>("/health"), 10000);
+  const road = usePoll(() => api<{ hazards: any[] }>("/road-hazards"), 5000);
 
   const cells = hazards.data?.cells ?? [];
   const counts = useMemo(() => {
@@ -36,6 +37,7 @@ export default function Ops() {
     routesLayer(),
     hazardLayer(cells, mode),
     samplePointsLayer(src.env),
+    roadHazardsLayer((road.data?.hazards ?? []).filter((h) => src[h.source as Src] ?? true)),
     vehiclesLayer(vs),
   ];
 
@@ -159,7 +161,7 @@ export default function Ops() {
                     <span className={`glyph ${k.cls}`}><Icon name={k.icon} /></span>
                     <span className="li-main">
                       <span className="li-title" style={{ display: "block" }}>{k.label}</span>
-                      <span className="li-sub">{o.visibilityIdx != null ? `visibility ${o.visibilityIdx.toFixed(2)}` : "one-tap report"}{o.demoPosition ? " · demo position" : ""}</span>
+                      <span className="li-sub">{o.visibilityIdx != null ? `visibility ${o.visibilityIdx.toFixed(2)}` : String(o.kind).startsWith("camera_") ? "on-device detector" : "one-tap report"}{o.demoPosition ? " · demo position" : ""}</span>
                     </span>
                     <span className="right"><SourceTag s={o.source} /><span className="li-sub">{fmtAgo(o.t)}</span></span>
                   </li>
@@ -181,6 +183,9 @@ function kindInfo(k: string): { label: string; icon: string; cls: string } {
     tap_clear: { label: "Clear report", icon: "sun", cls: "g-clear" },
     camera: { label: "Camera estimate", icon: "location", cls: "g-blue" },
     sim_probe: { label: "Visibility probe", icon: "car", cls: "g-probe" },
+    camera_pothole: { label: "Pothole (camera)", icon: "warn", cls: "g-hazard" },
+    camera_animal: { label: "Animal on road (camera)", icon: "warn", cls: "g-smog" },
+    camera_obstacle: { label: "Obstacle (camera)", icon: "warn", cls: "g-smog" },
   } as Record<string, { label: string; icon: string; cls: string }>)[k] ?? { label: k, icon: "location", cls: "g-probe" };
 }
 

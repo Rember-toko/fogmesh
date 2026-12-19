@@ -2,7 +2,7 @@ import { useEffect, useState, ReactNode } from "react";
 import { Map, useControl, NavigationControl, AttributionControl } from "react-map-gl/maplibre";
 import { MapboxOverlay, MapboxOverlayProps } from "@deck.gl/mapbox";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { loadConfig, mapStyleFor, AppConfig } from "../lib/config";
+import { loadConfig, mapStyleFor, mapAttribution, AppConfig } from "../lib/config";
 import { VIEW } from "../lib/data";
 import { useScheme } from "../lib/theme";
 
@@ -40,7 +40,7 @@ export function MapView({ layers, getTooltip, initialView, children, follow, con
     >
       <DeckOverlay layers={layers} getTooltip={getTooltip} interleaved={false} />
       <NavigationControl position={controlsAt} showCompass={false} />
-      <AttributionControl compact position="bottom-right" customAttribution={["Weather & air quality: Open-Meteo.com (CC BY 4.0)", "Routes & map: Amazon Location Service"]} />
+      <AttributionControl compact position="bottom-right" customAttribution={["Weather & air quality: Open-Meteo.com (CC BY 4.0)", ...mapAttribution(cfg)]} />
       {children}
     </Map>
   );

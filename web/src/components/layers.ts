@@ -1,6 +1,7 @@
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { HazardCell, ROUTES, SAMPLE_POINTS, SOURCE_COLORS, TYPE_COLORS, severityColor } from "../lib/data";
+import { currentScheme } from "../lib/theme";
 
 export type ColorMode = "severity" | "type";
 
@@ -27,7 +28,7 @@ export function routesLayer(activeId?: string, recommendedId?: string) {
     id: "routes",
     data: ROUTES,
     getPath: (r: any) => r.coords,
-    getColor: (r: any) => (r.id === activeId ? [10, 132, 255, 235] : r.id === recommendedId ? [52, 199, 89, 210] : [142, 142, 147, 110]),
+    getColor: (r: any) => (r.id === activeId ? (currentScheme() === "dark" ? [245, 245, 247, 240] : [29, 29, 31, 235]) : r.id === recommendedId ? [52, 199, 89, 210] : [142, 142, 147, 110]),
     getWidth: (r: any) => (r.id === activeId ? 6 : 3.5),
     capRounded: true,
     jointRounded: true,
@@ -69,5 +70,18 @@ export function vehiclesLayer(vs: { id: string; lat: number; lng: number; source
     stroked: true,
     pickable: true,
     updateTriggers: { getFillColor: [vs.length] },
+  });
+}
+
+const HAZARD_RGB: Record<string, [number, number, number]> = { pothole: [255, 69, 58], animal: [255, 159, 10], obstacle: [255, 214, 10], vehicle: [142, 142, 147] };
+
+/** Road hazards reported by the camera detector (potholes, animals, obstacles). */
+export function roadHazardsLayer(hs: { id: string; lat: number; lng: number; kind: string; confidence: number; source: string }[], id = "road-hazards") {
+  return new ScatterplotLayer({
+    id, data: hs, pickable: true,
+    getPosition: (h: any) => [h.lng, h.lat],
+    getRadius: 7, radiusUnits: "pixels",
+    getFillColor: (h: any) => [...(HAZARD_RGB[h.kind] ?? [255, 255, 255]), Math.round(120 + 135 * h.confidence)] as [number, number, number, number],
+    getLineColor: [0, 0, 0, 200], lineWidthMinPixels: 1.5, stroked: true,
   });
 }
