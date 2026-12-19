@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { Segmented, ErrorBox, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { fetchHazards, fmtAgo, HazardCell, TYPE_LABEL } from "../lib/data";
+import { fetchHazards, fmtAgo, fogLabel, HazardCell, TYPE_LABEL } from "../lib/data";
 import { useRegion, routesOf, viewFor } from "../lib/region";
 
 type Profile = "safety" | "health";
@@ -29,7 +29,7 @@ interface Advisory { text: string; source: "bedrock" | "rules"; model?: string; 
 const clockAt = (h: number) => new Date(Date.now() + h * 3600_000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 /** Plain-language air label from PM2.5, using India's National AQI bands for PM2.5 (µg/m³). */
 export const air = (pm: number | null) => pm == null ? { label: "No data", tone: "" } : pm <= 30 ? { label: "Good", tone: "ok" } : pm <= 60 ? { label: "OK", tone: "ok" } : pm <= 90 ? { label: "Moderate", tone: "warn" } : pm <= 120 ? { label: "Poor", tone: "bad" } : pm <= 250 ? { label: "Very poor", tone: "bad" } : { label: "Severe", tone: "bad" };
-const fogWord = (m: M) => (m.lowVisKm >= 1 ? `${m.lowVisKm.toFixed(0)} km` : m.riskKm >= 0.3 ? "Patches" : "None");
+const fogWord = (m: M) => { const l = fogLabel(m.riskKm, m.lowVisKm); return l[0].toUpperCase() + l.slice(1); };
 
 export default function Optimiser() {
   const region = useRegion();

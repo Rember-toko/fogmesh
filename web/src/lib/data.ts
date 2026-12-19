@@ -74,3 +74,10 @@ export async function fetchHazards(region: string, qs = "") {
   lastMerge.set(key, { base, live, out });
   return out;
 }
+
+/** One plain fog label for a route, used by Drive and Plan so they never disagree. */
+export function fogLabel(riskKm: number, lowVisKm = 0) {
+  if (lowVisKm >= 1) return `${lowVisKm.toFixed(0)} km`;
+  if (riskKm >= 0.3) return `${riskKm.toFixed(1)} km`;
+  return riskKm > 0.02 ? "patches" : "none";
+}

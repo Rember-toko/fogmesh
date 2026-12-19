@@ -64,16 +64,19 @@ export function warningsAhead(route: RouteDef, lat: number, lng: number, fused: 
     const dist = Math.max(0, +d.toFixed(1));
     const type = f.hazardType as Warning["hazardType"];
     const where = dist < 0.6 ? "here" : `in ${dist.toFixed(1)} kilometres`;
+    const level = severityLevel(f.severity);
+    // "Dense" only when it is: high or severe fog. Moderate fog is just "Fog ahead".
+    const title = type === "fog" && level !== "high" && level !== "severe" ? "Fog ahead" : TITLE[type];
     out.push({
       hazardType: type,
-      level: severityLevel(f.severity),
+      level,
       severity: f.severity,
       confidence: +f.confidence.toFixed(2),
       distanceKm: dist,
       cell,
-      title: TITLE[type],
+      title,
       advice: ADVICE[type],
-      speak: `${TITLE[type]} ${where}. ${ADVICE[type][type === "smog" ? 1 : 0]}.`,
+      speak: `${title} ${where}. ${ADVICE[type][type === "smog" ? 1 : 0]}.`,
       pm25: f.pm25,
       sources: f.sources,
     });

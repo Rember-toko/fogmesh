@@ -6,7 +6,7 @@ import { SourceTag, ErrorBox, Segmented, Switch, Spinner } from "../components/u
 import { Icon } from "../components/Icon";
 import { api, post } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { decodeCells, fetchHazards, HazardCell } from "../lib/data";
+import { decodeCells, fetchHazards, fogLabel, HazardCell } from "../lib/data";
 import { useRegion, routeById, routesOf, tripOf } from "../lib/region";
 
 interface Warning { hazardType: "fog" | "smog" | "mixed"; level: string; severity: number; confidence: number; distanceKm: number; title: string; advice: string[]; speak: string; pm25: number | null; sources: string[] }
@@ -243,7 +243,7 @@ export default function Drive() {
           {cur && (
             <div className="route-now">
               <span className="route-now-name">{cur.name}{cur.routeId === routes.data?.bestNow && <span className="pill">Best now</span>}</span>
-              <span className="route-meta">{Math.round(cur.expectedMin)} min · fog {cur.riskKm >= 0.3 ? `${cur.riskKm.toFixed(1)} km` : "none"}</span>
+              <span className="route-meta">{Math.round(cur.expectedMin)} min · fog {fogLabel(cur.riskKm, cur.lowVisKm)}</span>
             </div>
           )}
           {rec && cur && rec.routeId !== routeId && (

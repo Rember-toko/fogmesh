@@ -77,4 +77,15 @@ describe("routing + warnings", () => {
     expect(warnings[0].distanceKm).toBeGreaterThan(1);
     expect(cellOf(start[1], start[0])).toMatch(/^8/);
   });
+  it("calls fog 'dense' only when it is high or severe", () => {
+    const route = ROUTES[0];
+    const target = route.cells[40];
+    const start = pointAtKm(route, target.km - 5);
+    const at = (severity: number) => warningsAhead(route, start[1], start[0], (c) => (c === target.cell
+      ? { ...readCell(c, fuse(emptyEvidence(c), obs({ cell: c })), undefined, 0), severity, confidence: 0.9 }
+      : undefined)).warnings[0];
+    expect(at(0.9).title).toBe("Dense fog ahead");
+    expect(at(0.45).title).toBe("Fog ahead");
+    expect(at(0.45).speak.startsWith("Fog ahead")).toBe(true);
+  });
 });
