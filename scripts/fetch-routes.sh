@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fetches the fixed route alternatives (Delhi -> Agra, and two Bengaluru trips) from Amazon Location Service (Routes v2) once.
-# Output is committed to data/routes_raw.json; the app never calls routing live.
+# Output is committed to data/routes_raw.json: the fixed corridor routes behind the Live map and the simulator.
+# (Navigate calls Amazon Location live through POST /api/navigate.)
 set -euo pipefail
 AWS="${AWS_CLI:-aws}"
 "$AWS" geo-routes calculate-routes --region ap-south-1 \

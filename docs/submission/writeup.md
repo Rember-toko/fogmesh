@@ -1,111 +1,105 @@
 # FogMesh: writeup
 
-> Paste-ready text for the submission form. Fill in the `<…>` links after deploying and uploading.
 > Live site (AWS Amplify Hosting): https://main.d1rfgvkfz9rlof.amplifyapp.com · Video: `<YouTube URL>` · Repo: https://github.com/Rember-toko/fogmesh
 
 ## Problem
-- Every winter, the Delhi–Agra corridor gets two hazards that look alike from the driver's seat:
-  - **Radiation fog:** patchy, a few kilometres wide, forming and clearing within an hour.
-  - **Smog:** regional and slow-moving, mainly a health exposure.
-- Drivers on the Yamuna Expressway travel at expressway speed and often meet a fog bank with no warning.
-- Weather and air-quality models give a useful regional picture. They work on a grid of several kilometres and update hourly, so they cannot say "dense fog at km 72, right now". The drivers already on the road can.
-- **Who it's for:**
-  - Drivers on the corridor, who need a warning before they reach the fog.
-  - A corridor operations desk, who needs to see where the fog is now and how confident the picture is.
+- Every winter, dense fog on North Indian highways and smog in the cities make ordinary drives dangerous.
+- Radiation fog is patchy, a few kilometres wide, and forms and clears within an hour. Drivers on the Yamuna Expressway
+  meet it at expressway speed, often with no warning.
+- Navigation apps know the traffic, but they don't know that visibility on the stretch you'll reach in forty minutes
+  will be 150 m.
+- Weather models do see fog coming, but on a grid of several kilometres, updated hourly. The cars already on the road
+  see the fog bank that formed ten minutes ago.
+- **Who it's for:** a truck driver leaving Delhi for Agra at 5 AM; a family driving across Bengaluru through monsoon
+  rain or winter smog.
 
 ## What we built
-FogMesh is a live digital twin of fog and smog for two regions, switched from the top bar:
-- **Delhi–Agra:** four real highway routes on 2,309 H3 hexagons (resolution 8, about 0.7 km²).
-- **Bengaluru:** the whole city on 3,868 small hexagons (resolution 9, about 0.1 km²), with two fixed key trips (MG Road ↔ Kempegowda Airport, Electronic City ↔ Whitefield) and 3–4 Amazon Location routes each.
+FogMesh is navigation for fog and smog, a PWA that installs on a phone.
 
-- **Driver PWA (Drive):** installable and mobile-first.
-  - It follows your GPS position along the route.
-  - It warns you, by voice and vibration, of fog or smog in the next 12 km. The advice depends on the hazard: slow down and use low beams for fog; recirculate air for smog.
-  - One-tap reports: Fog, Smoke/smog or Clear. Each report shows its own tap-to-map time.
-  - It ranks the four routes under a **Safety first** or **Health first** profile.
-- **Routing dashboard (Routes):** one screen, no scrolling. Pick a trip and *Avoid fog* or *Avoid smog*; see the small-hex map, the route to take, every route compared by minutes, fog and smog, and the best time to leave over the next 6 hours.
-  - A two-sentence plain-language advisory is written by **Amazon Bedrock** (Claude Haiku, Converse API) from the optimiser's numbers only. If Bedrock is unavailable, a rule-based summary is shown and labelled as such.
-  - Each cell is scored with the forecast *for the hour you would reach it* (visibility, plus a fog-formation signal from dew-point spread, humidity, calm wind and night), plus live crowd reports that fade with time to arrival.
-  - It shows expected time, risk-km, low-visibility km, the worst stretch, PM2.5 exposure, road hazards and confidence per route, and when it is best to leave.
-  - Whenever the recommendation changes, it says why, logs it, and can speak it.
-- **On-device vision (Vision):** a DETR-family detector (D-FINE nano) runs in the browser on switchable example camera feeds, the phone camera or an upload.
-  - The live-camera prototype replays real Bengaluru traffic-camera footage (Hebbal on Bellary Road, Banashankari; CC BY-SA 4.0) as live feeds, labelled SAMPLE FEED. Hazards from a feed are reported at that camera's position, tagged SIM.
-  - Boxes for cars, two-wheelers, buses, trucks, people, animals and potholes, at about 4–5 frames per second on a laptop, with no frame leaving the device.
-  - The pothole model is our own fine-tune (D-FINE nano on 600 public pothole photos, with synthetic fog augmentation): mAP50 0.79 on 66 held-out photos, 0.76 under heavy synthetic fog. Not yet tested on real foggy roads.
-  - Potholes, animals and people in the driving path that persist for 3 frames raise an alert and can be reported to the shared map, where the optimiser counts them.
-  - A fog slider shows how detection degrades as visibility drops, which is why FogMesh also asks drivers what they see.
-- **Operations dashboard:**
-  - A live hex map: colour shows fog, smog or both, and stronger colour means worse. Every map in the app uses the same legend.
-  - A vehicle layer, warning and observation feeds, and system health (feed age, queue depth, API latency).
-  - **REAL / SIM / ENV filters.**
-  - A deterministic one-click demo: ten simulated cars drive into a fog bank through the real pipeline.
-- **Scenario control centre:** asks "what if FogMesh existed tonight?"
-  - It runs seeds × fleet sizes of a synthetic night in parallel, using the same fusion code as production.
-  - It compares *with FogMesh* against *weather model only*, with charts and a replay of the map against the synthetic truth.
-  - If live compute is slow, a precomputed run is served as a fallback.
+**Navigate**
+- Search any place in India and pick *Safest*, *Fastest* or *Cleanest air*.
+- Get up to three Amazon Location routes. Each has its live-traffic ETA, the extra minutes of driving through fog or
+  heavy rain at safe speeds, the hazards on it ("Dense fog for 2.1 km on Hosur Road"), and a one-sentence reason for the
+  pick.
+- *Start* gives full-screen turn-by-turn guidance: the next manoeuvre and a "then" step, spoken directions, and
+  off-route detection with rerouting.
+- Hazard warnings come about 4 minutes ahead, with a safe speed ("Dense fog in 2 km, keep under 25 km/h").
+- The route is re-scored every minute against fresh alternatives. If the weather or drivers' reports make another
+  route clearly safer, the driver is offered it, and it is taken automatically after 10 s unless they tap *Keep route*.
+- One-tap *Fog / Smog / Clear* reports feed the shared map for everyone behind.
 
-**How the fusion works:**
-- Each hexagon keeps decaying evidence per source. Reports fade with a 20-minute time constant for fog and 3 hours for smog.
-- Open-Meteo weather and CAMS PM2.5 for 56 sample points (40 on the highway, 16 across Bengaluru, blended by inverse distance in the city) act as a weak prior. An 8-hour hourly forecast per point feeds the route optimiser.
-- The map shows an estimate *and* a confidence for each cell.
-- Hazard types come from transparent rules, not a trained classifier, and the UI says so.
+**Dashcam**
+- Feed it any driving video (upload or drag and drop), the phone camera, or a sample clip. It analyses the video frame
+  by frame at a chosen rate.
+- Each frame runs through a visibility meter, then two on-device detectors (road users and our pothole model), then
+  alert rules: a pedestrian or animal in the path, a pothole in our lane, a vehicle closing in, visibility turning poor
+  or clearing.
+- Each alert must hold for about 0.35 s of video, and repeats at most every 6 s.
+- Alert mode: **Voice** (spoken plus an on-screen card), **Notifications only** (a system notification, no sound) or
+  **Silent**. The video never leaves the device. Confirmed hazards can be shared with the map.
 
-**Results (SIMULATED, 20 seeds per fleet size):**
-- With 40 cars, FogMesh flagged 97% of synthetic fog banks before they cleared, with a median detection time of 15 minutes. The weather-model-only baseline flagged none of them.
-- Unwarned high-speed minutes in low visibility fell from 45.5 to 7.4.
-- These numbers are only valid inside the simulation. The baseline detects 0% *by construction*: in the synthetic world, the fog banks are too patchy for a model grid to resolve. The scenario screen says this next to every chart.
+**Live map and What-if**
+- The crowd-sensed H3 fog and smog map the routing uses, with REAL / SIM / ENV filters.
+- A one-click scripted demo.
+- A Step Functions simulation that compares detection *with* and *without* crowd reports (SIMULATED).
+
+## How the routing decides
+1. Amazon Location `CalculateRoutes`: live traffic, up to 3 alternatives, turn-by-turn steps.
+2. Sample each route about every 1.5 km, and compute the minute the driver passes each point.
+3. Get the Open-Meteo forecast for each point: visibility, rain, thunderstorms, humidity and dew point, PM2.5. Each
+   value is interpolated to that minute.
+4. Read fog reports from drivers and dashcams along the route, fused per H3 hex in DynamoDB. They override the forecast
+   where they disagree.
+5. Apply transparent rules. For example, visibility < 150 m is severe fog with a 25 km/h safe speed; PM2.5 ≥ 150 is
+   high smog. Merge the results into stretches, and rank routes by ETA (including safe-speed minutes) plus a risk weight
+   for the chosen priority.
+
+## Benchmarks (on data the models never saw)
+| What | Test set | Result |
+|---|---|---|
+| Pothole detector (ours: D-FINE nano fine-tuned on MakeML + MWPD train, 3,329 images) | MWPD test + valid, de-duplicated against all training images (232) | mAP50 0.71 (0.49 before the MWPD data) |
+| Road users (D-FINE nano, COCO) | DAWN real fog, 300 images | mAP50 0.30 (precision 0.83) |
+| Visibility meter | DAWN fog vs clear dashcam frames | 79 % of fog frames flagged, 0 of 136 clear frames |
+| Report → map latency | deployed stack | p50 216 ms |
+
+We also dropped one candidate test set after checking it: 572 of its 665 images were copies of our training data.
+Method and full tables: `docs/BENCHMARKS.md`.
 
 ## Where AWS fits
-Everything runs serverless in `ap-south-1` (Mumbai) and is deployed with one AWS CDK stack (TypeScript).
+Everything runs serverless in `ap-south-1` (Mumbai), deployed with one AWS CDK stack.
 
-| Need | AWS service | Why this one |
-|---|---|---|
-| Phone → backend | **Amazon API Gateway** (HTTP API) | Cheap and fast; stage throttling at 50 rps (burst 100) protects the budget |
-| Absorb bursts of reports | **Amazon SQS** + DLQ | Decouples ingest from fusion; partial-batch failure; DLQ alarm |
-| Compute | **AWS Lambda** (Node 22, arm64) | API, fusion consumer, feed puller, scenario workers, demo pump |
-| Live twin state | **Amazon DynamoDB** (single table, TTL) | Per-cell evidence with optimistic concurrency; TTLs enforce privacy |
-| Scheduled weather and air-quality pulls | **Amazon EventBridge Scheduler** | Every 30 minutes, within Open-Meteo's free daily quota |
-| Plain-language driver advisory | **Amazon Bedrock** (Converse, Claude Haiku via the India inference profile) | Facts in, two sentences out; cached 10 min per situation; labelled rule-based fallback |
-| Scenario fan-out | **AWS Step Functions** (Map, concurrency 3) | Visible, retryable parallel simulation with a failure path |
-| Routes and basemap | **Amazon Location Service** | Real alternative routes (Delhi → Agra and the two Bengaluru trips), fetched once; map tiles through an API key restricted to our domains |
-| Web app hosting | **AWS Amplify Hosting** | Serves the PWA with the COOP/COEP headers the in-browser detector needs, and rewrites `/api/*` and `/results/*` to API Gateway, so there is one origin and no CORS |
-| Results and fallback front door | **Amazon S3** (private) + a static **Lambda** behind API Gateway | Scenario results, and the same app on the API Gateway URL |
-| Observability | **Amazon CloudWatch** (Logs, EMF metrics; dashboard and alarms when enabled) + **AWS X-Ray** | Ingest-to-fused latency, warnings issued, feed health, DLQ depth |
-| Cost guard | **AWS Budgets** | $40 monthly budget with email alerts |
+| Need | AWS service |
+|---|---|
+| Routes with live traffic, turn-by-turn, place search, map tiles | **Amazon Location Service** (Routes v2, Places v2, Maps v2) |
+| Web app (PWA) with the COOP/COEP headers the on-device detector needs; `/api` rewrite | **AWS Amplify Hosting** |
+| HTTPS API with throttling as a cost cap | **Amazon API Gateway** (HTTP API) |
+| Navigation scoring, fusion, feeds, simulation workers | **AWS Lambda** (Node 22, arm64) |
+| Crowd hazard map, vehicles, warnings, with TTLs for privacy | **Amazon DynamoDB** (single table) |
+| Absorb bursts of reports | **Amazon SQS** + DLQ |
+| Weather and air-quality feed every 30 min | **Amazon EventBridge Scheduler** |
+| Parallel what-if simulations | **AWS Step Functions** (Map) + **Amazon S3** |
+| Optional plain-language advisory | **Amazon Bedrock** (falls back to a labelled rule-based text; model access was still restricted on our new account) |
+| Cost guard | **AWS Budgets** ($40/month) |
 
 ## Honesty and privacy
-- **Source tags:** every record is tagged `source = real | sim | env`. The UI badges each one, and the map can filter by them.
-- **No measurement claims:** we make no claims about measured visibility accuracy, pollution concentration or accident reduction.
-- **Labelled simulation:** scenario results are labelled SIMULATED.
-- **PM2.5 is a model estimate.** It comes from CAMS via Open-Meteo, not from ground stations.
-- **Privacy through short retention:**
-  - Only a vehicle's *latest* position is stored (TTL 10 minutes), never a trajectory.
-  - Report logs expire after 1 hour, warnings after 2 hours and cell evidence after 6 hours.
-  - No accounts and no personal data. The vehicle ID is a random ID generated on the device.
-
-## Efficiency (novelty)
-- **Two-layer hazard map:** a static weather prior plus a live crowd layer. Conditional GETs (ETag/304) ignore the
-  clock fields, the API gzips its JSON, a shared 1-second DynamoDB snapshot serves every warm Lambda, and clients poll
-  adaptively.
-- Measured on Bengaluru during the fog demo: 20 polls moved **39.8 KB instead of 2,982 KB (−98.7%)**.
-- The Bedrock advisory is cached per *situation*, not per user, so a thousand drivers in the same conditions cost one
-  model call.
-- Details: `docs/EFFICIENCY.md`.
+- **Source tags.** Every record is `real`, `sim` or `env`, and the UI shows the tag. Demo cars and sample clips are SIM.
+- **Not a safety system.** Hazard rules are stated heuristics, and the visibility meter is a proxy, not metres. Scenario
+  results are SIMULATED. PM2.5 is a model estimate (CAMS via Open-Meteo).
+- **Retention.** Only a vehicle's latest position is stored (10-minute TTL), never a trajectory. Reports expire after
+  1–6 hours. There are no accounts. Vehicle IDs are random per session. Road hazards are stored at about 100 m
+  precision. Dashcam video never leaves the device.
 
 ## Team
-- **Varun Ganekal** ([@Rember-toko](https://github.com/Rember-toko)): idea, architecture, AWS deployment, data and routes, UI decisions, writeup and video.
-- **Salman Zaheer** ([@salmanzaheerabdics23-wq](https://github.com/salmanzaheerabdics23-wq)): local build and testing of the full stack before anything was pushed.
-- We built and tested everything locally first, then deployed to AWS and pushed only what worked.
+- **Varun Ganekal** ([@Rember-toko](https://github.com/Rember-toko)): idea, architecture, AWS deployment, navigation and dashcam pipelines, ML, UI, writeup and video.
+- **Salman Zaheer** ([@salmanzaheerabdics23-wq](https://github.com/salmanzaheerabdics23-wq)): local build and end-to-end testing before anything was pushed.
 
 ## AI tools used
 - AI coding assistants (Claude Code and OpenAI Codex CLI) were used during development. We reviewed and ran everything.
-- In the product, the only model call is the optional Amazon Bedrock advisory described above.
+- In the product, the only generative-model call is the optional Amazon Bedrock advisory.
 
-## Third-party data and libraries
-- **Data:**
-  - Open-Meteo weather and air quality, licensed CC BY 4.0, used non-commercially and credited on the map.
-  - Routes and map tiles from Amazon Location Service.
-  - Pothole photos: MakeML Potholes dataset (DbCL v1.0). Sample dashcam clips from Wikimedia Commons (CC0, CC BY 2.0, CC BY-SA 4.0), credited on screen.
-- **Models:** D-FINE nano (Apache-2.0) and its ONNX export by onnx-community; ONNX Runtime Web (MIT).
-- **Libraries:** ONNX Runtime Web, h3-js, MapLibre GL JS, deck.gl, React, Recharts, Vite and AWS Powertools for Lambda. All are open source.
-- Full list and licences: [CREDITS.md](../../CREDITS.md). Our code is MIT-licensed.
+## Third-party data and code
+- **Data:** Open-Meteo (CC BY 4.0), Amazon Location Service, OpenStreetMap (ODbL), Wikimedia Commons clips (CC0, CC BY
+  2.0, CC BY-SA 4.0), MakeML potholes (DbCL v1.0), MWPD (CC0), DAWN (CC BY-NC 4.0, evaluation only, not redistributed).
+- **Models and libraries:** D-FINE nano (Apache-2.0); ONNX Runtime Web, MapLibre, deck.gl, h3-js, React and the AWS SDK
+  and CDK (MIT, BSD or Apache-2.0).
+- Full list: [CREDITS.md](../../CREDITS.md). Our code is MIT-licensed.
