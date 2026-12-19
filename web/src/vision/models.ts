@@ -33,5 +33,5 @@ export function modelSpecs(base: string): ModelSpec[] {
 
 export const MODEL_INFO = {
   road: { name: "Road users", detail: "D-FINE nano, COCO (Apache-2.0)", size: "15 MB" },
-  pothole: { name: "Potholes", detail: "D-FINE nano fine-tuned by FogMesh on 600 MakeML images", size: "15 MB" },
+  pothole: { name: "Potholes", detail: "D-FINE nano fine-tuned by FogMesh on 3,329 MakeML + MWPD images (normal, rain, night)", size: "15 MB" },
 };

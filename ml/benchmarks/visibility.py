@@ -36,10 +36,10 @@ def main():
     a = a.parse_args()
     fog = np.concatenate([scores(f) for f in a.fog]); clear = np.concatenate([scores(c) for c in a.clear])
     q = lambda x: {"n": int(len(x)), "p10": round(float(np.percentile(x, 10)), 3), "median": round(float(np.median(x)), 3), "p90": round(float(np.percentile(x, 90)), 3)}
-    out = {"fog": q(fog), "clear": q(clear)}
-    for o in a.other:
-        x = scores(o); out[os.path.basename(o.rstrip("/\\")).lower()] = q(x)
+    out = {"fog (--fog)": q(fog), "clear (--clear)": q(clear)}
     best = a.threshold if a.threshold is not None else max(np.linspace(0.1, 1.5, 141), key=lambda t: (fog < t).mean() + (clear >= t).mean())
+    for o in a.other:
+        x = scores(o); out[os.path.basename(o.rstrip("/\\")).lower()] = {**q(x), "flagged": round(float((x < best).mean()), 3)}
     out["threshold"] = round(float(best), 3)
     out["fog_flagged"] = round(float((fog < best).mean()), 3); out["clear_passed"] = round(float((clear >= best).mean()), 3)
     out["balanced_accuracy"] = round((out["fog_flagged"] + out["clear_passed"]) / 2, 3)

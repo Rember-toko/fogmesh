@@ -33,6 +33,8 @@ const ADVICE: Record<Kind, string> = {
 interface Event { id: number; kind: Kind; t: number; side: string; conf: number }
 
 /** Bottom-centre of the box inside the lane wedge ahead (widens toward the bottom of the frame). */
+const LOW_VIS_MIN = 0.25;
+
 function inPath(b: Det["box"]) {
   const cx = (b[0] + b[2]) / 2, bottom = b[3];
   const half = 0.1 + (bottom - 0.5) * 0.55;
@@ -100,7 +102,7 @@ export default function Dashcam() {
     if (!workerRef.current || phaseRef.current !== "ready") return resolve({ dets: [], ms: {} });
     const bitmap = await createImageBitmap(c, { resizeWidth: 640, resizeHeight: 640 });
     pending.current = resolve;
-    workerRef.current.postMessage({ type: "detect", id: Date.now(), bitmap, use: ["road", "pothole"], threshold: 0.4, size: 512 }, [bitmap]);
+    workerRef.current.postMessage({ type: "detect", id: Date.now(), bitmap, use: ["road", "pothole"], threshold: LOW_VIS_MIN, size: 512 }, [bitmap]);
   });
 
   // ---- one frame through the pipeline ----
@@ -118,7 +120,10 @@ export default function Dashcam() {
     const reading = meter.current.read(c, W, H);
     setVis(reading);
     const { dets } = await detect(c);
-    const shown = dets.filter((d) => d.score >= (d.model === "pothole" ? 0.5 : 0.4));
+    // fog lowers the detector's confidence on objects it still boxes correctly (ml/benchmarks: near-object recall in
+    // DAWN fog goes from 0.25 at 0.4 to 0.58 at 0.25), so the bar drops when the visibility meter reads reduced or poor
+    const lowVis = reading.level === "reduced" || reading.level === "poor";
+    const shown = dets.filter((d) => d.score >= (d.model === "pothole" ? 0.5 : lowVis ? LOW_VIS_MIN : 0.4));
     drawBoxes(g, shown, W, H);
     const cnt: Record<string, number> = {};
     for (const d of shown) cnt[d.group] = (cnt[d.group] ?? 0) + 1;
@@ -128,6 +133,8 @@ export default function Dashcam() {
 
   // ---- alert rules: confirmed over several analysed frames, one alert per kind every 6 s of video ----
   function decide(dets: Det[], r: VisReading, time: number) {
+    const low = r.level === "reduced" || r.level === "poor";
+    const personMin = low ? 0.35 : 0.55, vehicleMin = low ? 0.3 : 0.5;
     const need = Math.max(2, Math.round(cfg.current.rate * 0.35)); // ~0.35 s of video
     const found: Partial<Record<Kind, { conf: number; side: string }>> = {};
     let closest = 0;
@@ -135,10 +142,10 @@ export default function Dashcam() {
       const kind: Kind | null = d.group === "person" ? "person" : d.group === "animal" ? "animal" : d.group === "pothole" ? "pothole" : null;
       // potholes: confident, on the road in front (lower half, in our path) and not frame-wide (fog veils and glare
       // produce wide low-confidence boxes); people and animals: in our path
-      if (kind === "pothole" ? d.score >= 0.6 && d.box[3] > 0.6 && d.box[2] - d.box[0] < 0.45 && inPath(d.box) : kind && d.score >= 0.55 && inPath(d.box)) {
+      if (kind === "pothole" ? d.score >= 0.6 && d.box[3] > 0.6 && d.box[2] - d.box[0] < 0.45 && inPath(d.box) : kind && d.score >= personMin && inPath(d.box)) {
         if (!found[kind!] || d.score > found[kind!]!.conf) found[kind!] = { conf: d.score, side: sideOf(d.box) };
       }
-      if (["car", "truck", "bus", "two-wheeler"].includes(d.group) && d.score >= 0.5 && inPath(d.box)) closest = Math.max(closest, d.box[3] - d.box[1]);
+      if (["car", "truck", "bus", "two-wheeler"].includes(d.group) && d.score >= vehicleMin && inPath(d.box)) closest = Math.max(closest, d.box[3] - d.box[1]);
     }
     // a vehicle ahead whose box is tall (near) and still growing (closing in)
     closeHist.current = [...closeHist.current, closest].slice(-Math.max(3, cfg.current.rate));

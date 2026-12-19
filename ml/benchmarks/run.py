@@ -11,8 +11,8 @@ Datasets (download from Kaggle; images are not redistributed here):
   DAWN        orvile/dawn-detection-in-adverse-weather-nature   CC BY-NC 4.0  real fog / rain / snow / sand, road users
   MWPD        jocelyndumlao/multi-weather-pothole-detection-mwpd  CC0-1.0     potholes in normal, rainy, twilight, night
 
-Pre-processing matches web/src/vision/detector.worker.ts: stretch to S x S, RGB 0..1, CHW; sigmoid scores;
-boxes are normalised (cx, cy, w, h). Writes ml/benchmarks/results.json and prints a Markdown table.
+Pre- and post-processing match web/src/vision/detector.worker.ts: stretch to S x S, RGB 0..1, CHW; sigmoid scores;
+normalised (cx, cy, w, h) boxes; the same duplicate suppression. Writes ml/benchmarks/results.json and prints a Markdown table.
 """
 import argparse, glob, json, os, time, xml.etree.ElementTree as ET
 import numpy as np, onnxruntime as ort, torch
@@ -24,7 +24,8 @@ MODELS = os.path.join(HERE, "..", "..", "web", "public", "models")
 COCO_IDS = {"person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "truck": 7}
 GROUP = {"person": "person", "bicycle": "two-wheeler", "motorcycle": "two-wheeler", "car": "car", "bus": "bus", "truck": "truck"}
 GROUPS = ["car", "truck", "bus", "two-wheeler", "person"]
-APP_THRESHOLD = {"road": 0.4, "pothole": 0.45}  # what the dashcam page uses
+APP_THRESHOLD = {"road": 0.4, "pothole": 0.5}  # what the dashcam page shows
+LOW_VIS_THRESHOLD = 0.25  # the dashcam page lowers the road-user threshold to this when visibility reads reduced or poor
 sig = lambda a: 1 / (1 + np.exp(-a))
 
 
@@ -40,6 +41,26 @@ def infer(s, im, size):
     b = bo[0]
     xyxy = np.stack([(b[:, 0] - b[:, 2] / 2) * W, (b[:, 1] - b[:, 3] / 2) * H, (b[:, 0] + b[:, 2] / 2) * W, (b[:, 1] + b[:, 3] / 2) * H], 1)
     return sig(lo[0]), xyxy, ms
+
+
+def dedup(xyxy, scores, groups, W, H, cap=60):
+    """The worker's post-processing (decode() in detector.worker.ts): D-FINE nano returns near-duplicate queries, so keep
+    a box only if no higher-scoring box of the same group overlaps it (IoU > 0.5) or contains it; at most 60."""
+    order = np.argsort(-scores); kept = []
+    n = xyxy / np.array([W, H, W, H])  # the worker works in normalised coordinates (0.01 slack for "inside")
+    for i in order:
+        a = n[i]; ok = True
+        for j in kept:
+            if groups[j] != groups[i]: continue
+            b = n[j]; ix = max(0, min(a[2], b[2]) - max(a[0], b[0])); iy = max(0, min(a[3], b[3]) - max(a[1], b[1])); inter = ix * iy
+            iou = inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter + 1e-9)
+            inside = a[0] >= b[0] - 0.01 and a[1] >= b[1] - 0.01 and a[2] <= b[2] + 0.01 and a[3] <= b[3] + 0.01
+            if iou > 0.5 or inside: ok = False; break
+        if ok:
+            kept.append(i)
+            if len(kept) == cap: break
+    k = np.array(kept, dtype=int)
+    return xyxy[k], scores[k], groups[k]
 
 
 def voc(path, keep=None):
@@ -104,7 +125,7 @@ def road_users(dawn, size, limit):
     cols = [COCO_IDS[k] for k in COCO_IDS]; col_group = [GROUPS.index(GROUP[k]) for k in COCO_IDS]
     for weather in ["Fog", "Rain", "Snow", "Sand"]:
         imgs = sorted(glob.glob(os.path.join(dawn, weather, weather, "*.jpg")))[:limit]
-        preds, gts, ms = [], [], []
+        preds, gts, near, ms = [], [], [], []
         for p in imgs:
             x = os.path.join(os.path.dirname(p), f"{weather}_PASCAL_VOC", os.path.basename(p)[:-4] + ".xml")
             if not os.path.exists(x): continue
@@ -112,12 +133,23 @@ def road_users(dawn, size, limit):
             sc, xyxy, t = infer(s, Image.open(p).convert("RGB"), size); ms.append(t)
             sub = sc[:, cols]  # road classes only; merge into the app's groups (bicycle + motorcycle = two-wheeler)
             q = sub.argmax(1); conf = sub.max(1); k = conf > 0.05
-            preds.append((xyxy[k], conf[k], np.array(col_group)[q[k]]))
+            W, H = Image.open(p).size
+            preds.append(dedup(xyxy[k], conf[k], np.array(col_group)[q[k]], W, H))
             gts.append((np.array([g for _, g in gt]).reshape(-1, 4), np.array([GROUPS.index(GROUP[n]) for n, _ in gt], dtype=int)))
+            close = [(n, g) for n, g in gt if g[3] - g[1] >= 0.15 * H]  # near enough to matter for an alert
+            near.append((np.array([g for _, g in close]).reshape(-1, 4), np.array([GROUPS.index(GROUP[n]) for n, _ in close], dtype=int)))
         r = score(preds, gts, per_class=weather == "Fog")
         rec, prec = recall_precision(preds, gts, APP_THRESHOLD["road"])
+        rec_near, _ = recall_precision(preds, near, APP_THRESHOLD["road"])
+        # the alerts only care "vehicle" vs "person": an SUV labelled car but detected as truck still counts
+        P = GROUPS.index("person"); vp = lambda l: np.where(l == P, 1, 0)
+        rec_near_any, _ = recall_precision([(b, sc, vp(l)) for b, sc, l in preds], [(b, vp(l)) for b, l in near], APP_THRESHOLD["road"])
+        rec_low, prec_low = recall_precision(preds, gts, LOW_VIS_THRESHOLD)
+        rec_near_low, _ = recall_precision(preds, near, LOW_VIS_THRESHOLD)
         row = {"images": len(preds), "objects": int(sum(len(g[1]) for g in gts)), "map50": round(float(r["map_50"]), 3), "map": round(float(r["map"]), 3),
-               "recall_at_app_threshold": rec, "precision_at_app_threshold": prec, "cpu_ms_per_frame": round(float(np.median(ms)), 1)}
+               "recall_at_app_threshold": rec, "precision_at_app_threshold": prec,
+               "near_objects": int(sum(len(g[1]) for g in near)), "recall_near_at_app_threshold": rec_near, "recall_near_vehicle_or_person": rec_near_any,
+               "low_visibility_threshold": {"threshold": LOW_VIS_THRESHOLD, "recall": rec_low, "precision": prec_low, "recall_near": rec_near_low}, "cpu_ms_per_frame": round(float(np.median(ms)), 1)}
         if weather == "Fog":
             row["ap_by_class"] = {GROUPS[int(c)]: round(float(a), 3) for c, a in zip(r["classes"].reshape(-1), r["map_per_class"].reshape(-1)) if a >= 0}
         out[weather.lower()] = row
@@ -132,7 +164,7 @@ def potholes(sets, limit, model):
         for p, read in items[:limit]:
             im = Image.open(p).convert("RGB"); gt = read(im.size)
             sc, xyxy, t = infer(s, im, 640); ms.append(t); c = sc[:, 0]; k = c > 0.05
-            preds.append((xyxy[k], c[k], np.zeros(int(k.sum()), dtype=int)))
+            preds.append(dedup(xyxy[k], c[k], np.zeros(int(k.sum()), dtype=int), *im.size))
             gts.append((np.array([g for _, g in gt]).reshape(-1, 4), np.zeros(len(gt), dtype=int)))
         r = score(preds, gts); rec, prec = recall_precision(preds, gts, APP_THRESHOLD["pothole"])
         out[name] = {"images": len(preds), "objects": int(sum(len(g[1]) for g in gts)), "map50": round(float(r["map_50"]), 3), "map": round(float(r["map"]), 3),

@@ -1,0 +1,182 @@
+{
+  "generated": "2026-12-19",
+  "cpu": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "note": "Shipped ONNX models, browser pre-processing, CPU onnxruntime. Datasets were not used for training.",
+  "road_users_dawn_512": {
+    "fog": {
+      "images": 300,
+      "objects": 1951,
+      "map50": 0.301,
+      "map": 0.14,
+      "recall_at_app_threshold": 0.201,
+      "precision_at_app_threshold": 0.827,
+      "near_objects": 603,
+      "recall_near_at_app_threshold": 0.25,
+      "recall_near_vehicle_or_person": 0.26,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.46,
+        "precision": 0.486,
+        "recall_near": 0.584
+      },
+      "cpu_ms_per_frame": 63.0,
+      "ap_by_class": {
+        "car": 0.213,
+        "truck": 0.054,
+        "bus": 0.155,
+        "two-wheeler": 0.087,
+        "person": 0.188
+      }
+    },
+    "rain": {
+      "images": 200,
+      "objects": 1588,
+      "map50": 0.207,
+      "map": 0.097,
+      "recall_at_app_threshold": 0.186,
+      "precision_at_app_threshold": 0.772,
+      "near_objects": 433,
+      "recall_near_at_app_threshold": 0.208,
+      "recall_near_vehicle_or_person": 0.212,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.462,
+        "precision": 0.47,
+        "recall_near": 0.568
+      },
+      "cpu_ms_per_frame": 62.9
+    },
+    "snow": {
+      "images": 204,
+      "objects": 2071,
+      "map50": 0.312,
+      "map": 0.159,
+      "recall_at_app_threshold": 0.146,
+      "precision_at_app_threshold": 0.783,
+      "near_objects": 717,
+      "recall_near_at_app_threshold": 0.163,
+      "recall_near_vehicle_or_person": 0.169,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.439,
+        "precision": 0.472,
+        "recall_near": 0.561
+      },
+      "cpu_ms_per_frame": 63.1
+    },
+    "sand": {
+      "images": 323,
+      "objects": 2235,
+      "map50": 0.219,
+      "map": 0.107,
+      "recall_at_app_threshold": 0.199,
+      "precision_at_app_threshold": 0.715,
+      "near_objects": 696,
+      "recall_near_at_app_threshold": 0.23,
+      "recall_near_vehicle_or_person": 0.239,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.441,
+        "precision": 0.394,
+        "recall_near": 0.52
+      },
+      "cpu_ms_per_frame": 63.9
+    }
+  },
+  "road_users_dawn_640": {
+    "fog": {
+      "images": 300,
+      "objects": 1951,
+      "map50": 0.363,
+      "map": 0.184,
+      "recall_at_app_threshold": 0.237,
+      "precision_at_app_threshold": 0.849,
+      "near_objects": 603,
+      "recall_near_at_app_threshold": 0.249,
+      "recall_near_vehicle_or_person": 0.26,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.493,
+        "precision": 0.557,
+        "recall_near": 0.59
+      },
+      "cpu_ms_per_frame": 81.6,
+      "ap_by_class": {
+        "car": 0.276,
+        "truck": 0.071,
+        "bus": 0.234,
+        "two-wheeler": 0.154,
+        "person": 0.187
+      }
+    },
+    "rain": {
+      "images": 200,
+      "objects": 1588,
+      "map50": 0.259,
+      "map": 0.119,
+      "recall_at_app_threshold": 0.246,
+      "precision_at_app_threshold": 0.793,
+      "near_objects": 433,
+      "recall_near_at_app_threshold": 0.222,
+      "recall_near_vehicle_or_person": 0.222,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.518,
+        "precision": 0.553,
+        "recall_near": 0.612
+      },
+      "cpu_ms_per_frame": 80.0
+    },
+    "snow": {
+      "images": 204,
+      "objects": 2071,
+      "map50": 0.424,
+      "map": 0.202,
+      "recall_at_app_threshold": 0.169,
+      "precision_at_app_threshold": 0.817,
+      "near_objects": 717,
+      "recall_near_at_app_threshold": 0.199,
+      "recall_near_vehicle_or_person": 0.202,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.459,
+        "precision": 0.529,
+        "recall_near": 0.523
+      },
+      "cpu_ms_per_frame": 80.8
+    },
+    "sand": {
+      "images": 323,
+      "objects": 2235,
+      "map50": 0.264,
+      "map": 0.141,
+      "recall_at_app_threshold": 0.228,
+      "precision_at_app_threshold": 0.736,
+      "near_objects": 696,
+      "recall_near_at_app_threshold": 0.213,
+      "recall_near_vehicle_or_person": 0.231,
+      "low_visibility_threshold": {
+        "threshold": 0.25,
+        "recall": 0.466,
+        "precision": 0.459,
+        "recall_near": 0.509
+      },
+      "cpu_ms_per_frame": 80.8
+    }
+  },
+  "excluded_near_duplicates": {
+    "mwpd_test+valid": 125
+  },
+  "potholes_640": {
+    "mwpd_test+valid": {
+      "images": 232,
+      "objects": 592,
+      "map50": 0.71,
+      "map": 0.342,
+      "recall_at_app_threshold": 0.676,
+      "precision_at_app_threshold": 0.69,
+      "cpu_ms_per_frame": 87.0
+    }
+  },
+  "pothole_model": "pothole-dfine-n.onnx"
+}

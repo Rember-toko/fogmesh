@@ -1,9 +1,48 @@
 {
-  "model": "web/public/models/pothole-dfine-n.onnx",
+  "model": "web/public/models/pothole-dfine-n.onnx (v2)",
   "base": "ustc-community/dfine-nano-coco (D-FINE nano, COCO, Apache-2.0)",
-  "data": "MakeML Potholes (Kaggle andrewmvd/pothole-detection, DbCL v1.0): 599 train / 66 held-out images, seed 7",
-  "training": { "epochs": 40, "batch": 4, "gpu": "RTX 3050 Laptop 4 GB", "minutes": 47, "augmentation": "flip, brightness/contrast, synthetic fog" },
-  "pytorch_held_out": { "clear": { "map50": 0.7895, "map": 0.5397 }, "fog_0.3": { "map50": 0.7941, "map": 0.5339 }, "fog_0.5": { "map50": 0.7601, "map": 0.5082 } },
-  "onnx_held_out_browser_pipeline": { "clear": { "map50": 0.7875, "map": 0.5383 }, "fog_0.3": { "map50": 0.7942, "map": 0.5344 }, "fog_0.5": { "map50": 0.7612, "map": 0.5093 } },
-  "note": "Synthetic fog only; not evaluated on real foggy roads or Indian highway footage."
+  "data": "MakeML Potholes (DbCL v1.0) 599 train + MWPD train split (CC0-1.0) 2,730 images; MakeML held-out 66 images, seed 7",
+  "training": {
+    "epochs": 12,
+    "batch": 4,
+    "gpu": "RTX 3050 Laptop 4 GB",
+    "minutes": 77,
+    "augmentation": "flip, brightness/contrast, synthetic fog"
+  },
+  "unseen_benchmark": {
+    "set": "MWPD test+valid, near-duplicates of training images removed (232 images)",
+    "v1": {
+      "map50": 0.49,
+      "map": 0.198
+    },
+    "v2": {
+      "map50": 0.71,
+      "map": 0.342
+    }
+  },
+  "makeml_held_out_v2_pytorch": {
+    "clear": {
+      "map50": 0.7759,
+      "map": 0.5028
+    },
+    "fog_0.3": {
+      "map50": 0.7788,
+      "map": 0.5017
+    },
+    "fog_0.5": {
+      "map50": 0.7638,
+      "map": 0.4846
+    }
+  },
+  "v1_makeml_held_out_onnx": {
+    "clear": {
+      "map50": 0.7875,
+      "map": 0.5383
+    },
+    "fog_0.5": {
+      "map50": 0.7612,
+      "map": 0.5093
+    }
+  },
+  "note": "18 of the 66 MakeML held-out images have near-copies in MWPD train, so v2's MakeML numbers are optimistic; compare on the unseen MWPD set. Full benchmark: ml/benchmarks/results.json."
 }

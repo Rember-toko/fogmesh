@@ -1,7 +1,7 @@
 """Fine-tune D-FINE nano (Apache-2.0, DETR-family) on the MakeML pothole dataset and export to ONNX.
 
-Runs on a laptop GPU (`DATA=<dataset dir> OUT=ml/pothole/out py ml/pothole/train.py`) or as a Kaggle GPU script
-(ml/pothole/push.sh). Output (in $OUT):
+Runs on a laptop GPU (`DATA=<dataset dir> OUT=ml/pothole/out py ml/pothole/train.py`) or any CUDA machine
+(add EXTRA_YOLO=<MWPD dir> for the multi-weather training data). Output (in $OUT):
   pothole.onnx      pixel_values[1,3,640,640] (RGB, 0..1, fixed size) -> logits[1,300,1], pred_boxes[1,300,4] (cx,cy,w,h, 0..1)
   metrics.json      mAP@0.5 / mAP@0.5:0.95 on a held-out 10 % split, clear and with synthetic fog
   samples/*.jpg     a few validation predictions
