@@ -47,6 +47,22 @@ for x in sorted(glob.glob(os.path.join(ann_dir, "*.xml"))):
 random.shuffle(items)
 n_val = max(30, len(items) // 10)
 val, train = items[:n_val], items[n_val:]
+
+# Optional extra training data: EXTRA_YOLO=<MWPD dir> adds its train split (YOLO labels, CC0-1.0, normal / rain / night).
+# Its test and valid splits stay unseen, for ml/benchmarks/run.py. The MakeML held-out split above is unchanged.
+if os.environ.get("EXTRA_YOLO"):
+    for p in sorted(glob.glob(os.path.join(os.environ["EXTRA_YOLO"], "train", "images", "*.jpg"))):
+        lp = p.replace(os.sep + "images" + os.sep, os.sep + "labels" + os.sep).rsplit(".", 1)[0] + ".txt"
+        if not os.path.exists(lp): continue
+        W, H = Image.open(p).size; boxes = []
+        for line in open(lp):
+            v = [float(t) for t in line.split()]
+            if len(v) == 5: cx, cy, w, h = v[1:]
+            elif len(v) > 5: xs, ys = v[1::2], v[2::2]; cx, cy, w, h = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys)
+            else: continue
+            b = [(cx - w / 2) * W, (cy - h / 2) * H, (cx + w / 2) * W, (cy + h / 2) * H]
+            if b[2] - b[0] > 2 and b[3] - b[1] > 2: boxes.append(b)
+        if boxes: train.append((p, boxes))
 print(f"images: train {len(train)}  val {len(val)}")
 
 def fog(img: Image.Image, a: float) -> Image.Image:
