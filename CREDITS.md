@@ -50,6 +50,5 @@ Pillow (HPND), ffmpeg (LGPL, to trim the sample clips).
 - India National AQI PM2.5 bands (CPCB) for the smog thresholds in `backend/src/model.ts`.
 
 ## AI coding tools
-Claude Code (Anthropic, Claude Opus 5.5) helped write code and documentation in this repository, and OpenAI Codex CLI
-was used for a second-opinion code review. All code was reviewed and
-run by the team; design decisions are ours.
+Listed as the hackathon rules require: AI coding assistants (Claude Code and OpenAI Codex CLI) were used during
+development. All code was reviewed and run by the team, and the design decisions are ours.

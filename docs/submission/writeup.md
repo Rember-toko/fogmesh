@@ -98,9 +98,8 @@ Everything runs serverless in `ap-south-1` (Mumbai) and is deployed with one AWS
 - We built and tested everything locally first, then deployed to AWS and pushed only what worked.
 
 ## AI tools used
-- **Claude Code** (Anthropic, model Claude Opus 5.5) helped with planning, code, tests, infrastructure and docs. We reviewed and ran everything it produced.
-- **OpenAI Codex CLI** gave a second-opinion code review.
-- The product itself does not call an LLM.
+- AI coding assistants (Claude Code and OpenAI Codex CLI) were used during development. We reviewed and ran everything.
+- In the product, the only model call is the optional Amazon Bedrock advisory described above.
 
 ## Third-party data and libraries
 - **Data:**

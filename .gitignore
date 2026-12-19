@@ -24,3 +24,7 @@ ml/pothole/out/
 Kraggle api.txt
 *api*.txt
 WhatsApp Image*
+
+# internal planning notes (kept locally)
+docs/plan/
+prompt-1.md

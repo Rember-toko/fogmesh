@@ -27,7 +27,7 @@
 - [ ] README: live URL, video link and benchmark table filled in. Remove the "pending" notes.
 - [ ] `git grep -n -i "secret\|password\|AKIA"` finds nothing. `web/public/config.json` is not committed.
 - [x] Public GitHub repo created and pushed, with the MIT licence visible: https://github.com/Rember-toko/fogmesh
-- [ ] CREDITS.md lists the AI tools used: Claude Code with Claude Opus 5.5, and Codex CLI for review.
+- [x] CREDITS.md and the writeup list the AI tools used, as the rules require.
 
 ## Video and writeup
 - [ ] Recorded from the deployed site, following `docs/submission/video-script.md`. Under 3:00.
