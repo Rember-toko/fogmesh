@@ -26,7 +26,7 @@
 - [ ] Every commit is dated 17–20 Dec 2026. Check with `git log --format='%ad %an %s'`.
 - [ ] README: live URL, video link and benchmark table filled in. Remove the "pending" notes.
 - [ ] `git grep -n -i "secret\|password\|AKIA"` finds nothing. `web/public/config.json` is not committed.
-- [ ] Public GitHub repo created and pushed, with the MIT licence visible.
+- [x] Public GitHub repo created and pushed, with the MIT licence visible: https://github.com/Rember-toko/fogmesh
 - [ ] CREDITS.md lists the AI tools used: Claude Code with Claude Opus 5.5, and Codex CLI for review.
 
 ## Video and writeup

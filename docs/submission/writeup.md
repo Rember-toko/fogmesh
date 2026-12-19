@@ -1,7 +1,7 @@
 # FogMesh: writeup
 
 > Paste-ready text for the submission form. Fill in the `<…>` links after deploying and uploading.
-> Live site (AWS Amplify Hosting): https://main.d1rfgvkfz9rlof.amplifyapp.com · Video: `<YouTube URL>` · Repo: `<GitHub URL>`
+> Live site (AWS Amplify Hosting): https://main.d1rfgvkfz9rlof.amplifyapp.com · Video: `<YouTube URL>` · Repo: https://github.com/Rember-toko/fogmesh
 
 ## Problem
 - Every winter, the Delhi–Agra corridor gets two hazards that look alike from the driver's seat:
