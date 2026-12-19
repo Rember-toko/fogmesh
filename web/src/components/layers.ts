@@ -1,31 +1,9 @@
 import { H3HexagonLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
-import { HazardCell, SOURCE_COLORS, TYPE_COLORS, severityColor } from "../lib/data";
+import { HazardCell, SOURCE_COLORS } from "../lib/data";
 import { RouteDef, routesOf, regionById, ALL_SAMPLE_POINTS, currentRegion } from "../lib/region";
 import { currentScheme } from "../lib/theme";
 
-export type ColorMode = "severity" | "type";
-
-export function hazardLayer(cells: HazardCell[], mode: ColorMode, id = "hazards") {
-  return new H3HexagonLayer<HazardCell>({
-    id,
-    data: cells,
-    getHexagon: (d) => d.cell,
-    extruded: false,
-    stroked: false,
-    pickable: true,
-    getFillColor: (d) => {
-      const c = mode === "type" ? TYPE_COLORS[d.type] : severityColor(d.severity);
-      // clear hexes stay a faint wash (a city has thousands of them); hazards carry the colour
-      const a = d.type === "clear" ? 14 + d.confidence * 26 : 70 + d.confidence * 180;
-      return [c[0], c[1], c[2], Math.round(a)];
-    },
-    updateTriggers: { getFillColor: [mode] },
-    transitions: { getFillColor: 400 },
-  });
-}
-
-/** Route lines for one trip (or the whole current region). */
 export function routesLayer(activeId?: string, recommendedId?: string, routes: RouteDef[] = routesOf(currentRegion())) {
   return new PathLayer({
     id: "routes",
@@ -89,11 +67,11 @@ export function roadHazardsLayer(hs: { id: string; lat: number; lng: number; kin
   });
 }
 
-/** Plain map overlay used on the dashboards: colour says what (fog / smog / both), strength says how bad. */
+/** The one hazard overlay used on every map: colour says what (fog / smog / both), strength says how bad. */
 export const PLAIN_RGB: Record<string, [number, number, number]> = {
   fog: [94, 92, 230], smog: [255, 149, 0], mixed: [255, 45, 85], haze: [172, 142, 104], clear: [52, 199, 89], unknown: [142, 142, 147],
 };
-export function plainHexLayer(cells: HazardCell[], id = "hexes") {
+export function hexLayer(cells: HazardCell[], id = "hexes") {
   return new H3HexagonLayer<HazardCell>({
     id, data: cells, getHexagon: (d) => d.cell, extruded: false, stroked: false, pickable: true,
     getFillColor: (d) => {

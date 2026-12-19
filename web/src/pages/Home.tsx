@@ -25,7 +25,7 @@ export default function Home() {
         <div className="hero-ctas">
           <Link className="btn btn-primary btn-lg" to="/routes">Plan a trip</Link>
           <Link className="btn btn-tinted btn-lg" to="/drive">Start driving</Link>
-          <Link className="btn btn-plain btn-lg" to="/ops">Operations map</Link>
+          <Link className="btn btn-plain btn-lg" to="/ops">Live map</Link>
           <Link className="btn btn-plain btn-lg" to="/scenarios">What-if scenarios <Icon name="chevron" size={16} /></Link>
         </div>
         <div className="live-strip" aria-live="polite">

@@ -24,11 +24,11 @@ Two regions, one switch in the top bar:
 ## What you can do
 | Screen | For | What it shows |
 |---|---|---|
-| **Drive** (`/drive`, installable PWA) | the driver | full-screen warning banner + voice, one-tap *Fog / Smog / Clear* reports (with measured tap-to-map latency), route alternatives scored live |
-| **Routes** (`/routes`) | driver / planner | one-screen routing dashboard: pick a trip and *Avoid fog* or *Avoid smog*; a small-hex fog/smog map, the route to take with a two-sentence plain-language advisory (Amazon Bedrock, or a labelled rule-based summary), every route compared by minutes, fog and smog, and the best time to leave in the next 6 h |
-| **Vision** (`/vision`) | driver / operator | on-device object detection (D-FINE, a DETR-family detector) on switchable example camera feeds (Bengaluru traffic cameras at Hebbal and Banashankari, replayed as a live-camera prototype and labelled SAMPLE FEED), the phone camera or an upload: boxes for vehicles, people, animals and potholes, a synthetic fog slider, and confirmed hazards reported to the map at the camera's position |
-| **Operations** (`/ops`) | highway operator / judge | live H3 map coloured by severity (opacity = confidence), vehicles, REAL/SIM/ENV filters, system health, warning + observation feeds, one-click demo |
-| **Scenarios** (`/scenarios`) | planner | knobs → Step Functions fans out N seeds × fleet sizes → with-vs-without charts (mean ± sd) and a replay vs synthetic truth |
+| **Drive** (`/drive`, installable PWA) | the driver | full-screen warning banner + voice, one-tap *Fog / Smog / Clear* reports (with measured tap-to-map latency), your route with a one-tap switch when a safer one appears (same ranking as Plan) |
+| **Plan** (`/routes`) | driver / planner | one-screen routing dashboard: pick a trip and *Avoid fog* or *Avoid smog*; a small-hex fog/smog map, the route to take with a two-sentence plain-language advisory (Amazon Bedrock, or a labelled rule-based summary), every route compared by minutes, fog and smog, and the best time to leave in the next 6 h |
+| **Cameras** (`/vision`) | driver / operator | on-device object detection (D-FINE, a DETR-family detector) on switchable example camera feeds (Bengaluru traffic cameras at Hebbal and Banashankari, replayed as a live-camera prototype and labelled SAMPLE FEED), the phone camera or an upload: boxes for vehicles, people, animals and potholes, a synthetic fog slider, and confirmed hazards reported to the map at the camera's position |
+| **Live map** (`/ops`) | highway operator / judge | live H3 map (colour = fog, smog or both; stronger = worse, the same legend on every map), vehicles, REAL/SIM/ENV filters, system health, warning + observation feeds, one-click demo |
+| **What-if** (`/scenarios`) | planner | knobs → Step Functions fans out N seeds × fleet sizes → with-vs-without charts (mean ± sd) and a replay vs synthetic truth |
 
 ## Architecture
 
@@ -62,7 +62,6 @@ flowchart LR
 |---|---|---|
 | API Gateway HTTP API | The single HTTPS front door: `/api/*` to the API Lambda, every other path to a small static Lambda that gzips files from a private S3 bucket. One origin, so no CORS. Stage throttling (50 rps, burst 100) doubles as a cost cap | REST API (more features we don't need), WebSocket (polling at 3 s is enough for the demo) |
 | S3 (private) | Web app build and scenario results (`/results/*`, 14-day lifecycle) | public website bucket (no HTTPS) |
-| CloudFront (optional, `EDGE=cloudfront`) | The same layout with edge caching, for accounts where CloudFront is enabled. Ours was still awaiting activation, so the deployed demo uses the API Gateway front door | – |
 | SQS + DLQ | Decouples ingest from fusion; absorbs bursts; partial-batch retries | Kinesis (overkill, hourly shard cost) |
 | Lambda (Node 22, arm64) | All compute is bursty and short | ECS/Fargate (always-on cost) |
 | DynamoDB on-demand + TTL | Key-value per H3 cell; TTL deletes positions after 10 min and evidence after 6 h | RDS/Aurora (always-on cost), Timestream |
@@ -175,7 +174,6 @@ Reproduce: download the Kaggle dataset, then `DATA=<dir> EPOCHS=40 BATCH=4 py ml
 npm install
 npm test                      # fusion, routing, warnings, simulator (vitest)
 bash scripts/deploy.sh        # build web → cdk deploy → prime feed → print URLs
-EDGE=cloudfront bash scripts/deploy.sh   # optional: CloudFront in front, if enabled on the account
 ```
 
 ### Local mode (no AWS account needed)

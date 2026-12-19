@@ -9,7 +9,7 @@ import { SQSClient, SendMessageBatchCommand, GetQueueAttributesCommand } from "@
 import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { Observation, ObsKind } from "../model.js";
-import { cellOf, scoreRoutes, Profile, PROFILES, REGIONS, regionById, routeById, routesOf, tripOf, DEFAULT_REGION } from "../corridor.js";
+import { cellOf, Profile, PROFILES, REGIONS, regionById, routeById, routesOf, tripOf, DEFAULT_REGION } from "../corridor.js";
 import { warningsAhead, lookaheadFor } from "../warnings.js";
 import { advise } from "../advisory.js";
 import { fuseAll, parseSources, toWire } from "../hazards.js";
@@ -192,20 +192,6 @@ const routes: [string, RegExp, Handler][] = [
     for (const w of res.warnings) await store.putWarning(vehicleId, { hazardType: w.hazardType, level: w.level, distanceKm: w.distanceKm, cell: w.cell, routeId: route.id, source });
     metrics.addMetric("WarningsIssued", MetricUnit.Count, res.warnings.length);
     return json(200, { routeId: route.id, kmAlongRoute: +res.position.km.toFixed(2), offRouteKm: +res.position.offRouteKm.toFixed(2), lookaheadKm: lookaheadFor(route), warnings: res.warnings });
-  }],
-
-  ["GET", /^\/api\/routes$/, async (e) => {
-    const q = e.queryStringParameters ?? {};
-    const profile = (q.profile === "health" ? "health" : "safety") as Profile;
-    const reg = regionParam(q);
-    const trip = tripOf(reg.id, q.trip);
-    const fused = await loadFused(undefined, reg.id);
-    const ranked = scoreRoutes((c) => fused.get(c), profile, routesOf(reg.id, trip.id));
-    return json(200, {
-      region: reg.id, trip: trip.id, profile, profileLabel: PROFILES[profile].label, weights: PROFILES[profile],
-      note: "cost = travel_min + l1 * visibility_risk_km + l2 * exposure_index. Exposure index is relative, not a health outcome.",
-      recommended: ranked[0].id, routes: ranked,
-    }, 5);
   }],
 
   ["GET", /^\/api\/vehicles$/, async () => {

@@ -276,7 +276,7 @@ export default function Vision() {
 
       <aside className="vision-side glass">
         <div className="side-head">
-          <h2>Vision</h2>
+          <h2>Cameras</h2>
           <p className="secondary small">Near real-time obstacle and pothole detection, on this device.</p>
         </div>
 
@@ -312,15 +312,7 @@ export default function Vision() {
           )}
         </div>
 
-        <div className="group list">
-          <Switch checked={useRoad} onChange={setUseRoad} label={<span><b>{MODEL_INFO.road.name}</b><span className="li-sub">{MODEL_INFO.road.detail}</span></span>} />
-          <Switch checked={usePothole} onChange={(v) => !state.failed?.includes("pothole") && setUsePothole(v)} label={<span><b>{MODEL_INFO.pothole.name}</b><span className="li-sub">{state.failed?.includes("pothole") ? "Model not available on this deployment" : MODEL_INFO.pothole.detail}</span></span>} />
-        </div>
-
         <div className="group">
-          <div className="knob-row"><span>Detail</span><Segmented label="Detection detail" value={detail} onChange={setDetail} options={[{ value: "416", label: "Fast" }, { value: "512", label: "Balanced" }, { value: "640", label: "Sharp" }]} /></div>
-          <div className="knob-row"><span>Confidence</span><span className="secondary">{Math.round(threshold * 100)}%</span></div>
-          <input type="range" min={0.25} max={0.85} step={0.05} value={threshold} onChange={(e) => setThreshold(+e.target.value)} style={{ ["--p" as any]: `${((threshold - 0.25) / 0.6) * 100}%` }} aria-label="Confidence threshold" />
           <div className="knob-row"><span>Add fog</span><span className="secondary">{fog === 0 ? "Off" : `${Math.round(fog * 100)}%`}</span></div>
           <input type="range" min={0} max={0.7} step={0.05} value={fog} onChange={(e) => setFog(+e.target.value)} style={{ ["--p" as any]: `${(fog / 0.7) * 100}%` }} aria-label="Synthetic fog" />
           <p className="fineprint">Watch detections thin out as visibility drops. That is why FogMesh also asks drivers what they see.</p>
@@ -341,6 +333,18 @@ export default function Vision() {
           <Switch checked={report} onChange={setReport} label={<span><b>Report to hazard map</b><span className="li-sub">Confirmed potholes, animals and people in your path</span></span>} />
           <Switch checked={voice} onChange={setVoice} label={<span><b>Voice alerts</b></span>} />
         </div>
+
+        <details className="group advanced">
+          <summary>Advanced</summary>
+          <div className="list">
+            <Switch checked={useRoad} onChange={setUseRoad} label={<span><b>{MODEL_INFO.road.name}</b><span className="li-sub">{MODEL_INFO.road.detail}</span></span>} />
+            <Switch checked={usePothole} onChange={(v) => !state.failed?.includes("pothole") && setUsePothole(v)} label={<span><b>{MODEL_INFO.pothole.name}</b><span className="li-sub">{state.failed?.includes("pothole") ? "Model not available on this deployment" : MODEL_INFO.pothole.detail}</span></span>} />
+          </div>
+          <div className="knob-row"><span>Detail</span><Segmented label="Detection detail" value={detail} onChange={setDetail} options={[{ value: "416", label: "Fast" }, { value: "512", label: "Balanced" }, { value: "640", label: "Sharp" }]} /></div>
+          <div className="knob-row"><span>Confidence</span><span className="secondary">{Math.round(threshold * 100)}%</span></div>
+          <input type="range" min={0.25} max={0.85} step={0.05} value={threshold} onChange={(e) => setThreshold(+e.target.value)} style={{ ["--p" as any]: `${((threshold - 0.25) / 0.6) * 100}%` }} aria-label="Confidence threshold" />
+          <p className="fineprint">Defaults suit most laptops and phones: Balanced detail, confidence 40%.</p>
+        </details>
 
         {reports.length > 0 && (
           <div className="group">

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { classify, emptyEvidence, fuse, readCell, decay, TAU_FOG_MS, visMetersToIdx, Observation } from "../src/model.js";
-import { scoreRoutes, ROUTES, cellOf, pointAtKm } from "../src/corridor.js";
+import { ROUTES, cellOf, pointAtKm, routesOf } from "../src/corridor.js";
+import { optimise } from "../src/optimiser.js";
 import { warningsAhead } from "../src/warnings.js";
 
 const obs = (o: Partial<Observation>): Observation => ({
@@ -60,10 +61,10 @@ describe("routing + warnings", () => {
     const fused = (cell: string) => fogCells.has(cell)
       ? readCell(cell, fuse(fuse(emptyEvidence(cell), obs({ cell })), obs({ cell })), undefined, 0)
       : undefined;
-    const ranked = scoreRoutes(fused, "safety");
-    const r0 = ranked.find((r) => r.id === "r0")!;
-    expect(r0.visibilityRisk).toBeGreaterThan(0);
-    expect(ranked[0].id).not.toBe("r0");
+    const o = optimise("safety", Date.UTC(2026, 11, 19, 18, 30), null, fused, [], routesOf("delhi-agra"));
+    const r0 = o.now.find((r) => r.routeId === "r0")!;
+    expect(r0.riskKm).toBeGreaterThan(0);
+    expect(o.bestNow).not.toBe("r0");
   });
   it("warns about fog ahead on the route", () => {
     const route = ROUTES[0];

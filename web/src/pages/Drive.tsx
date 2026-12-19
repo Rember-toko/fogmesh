@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { MapView } from "../components/MapView";
-import { hazardLayer, routesLayer, vehiclesLayer } from "../components/layers";
+import { hexLayer, routesLayer, vehiclesLayer } from "../components/layers";
 import { SourceTag, ErrorBox, Segmented, Switch, Spinner } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { api, post } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { decodeCells, fetchHazards, HazardCell, TYPE_LABEL } from "../lib/data";
+import { decodeCells, fetchHazards, HazardCell } from "../lib/data";
 import { useRegion, routeById, routesOf, tripOf } from "../lib/region";
 
 interface Warning { hazardType: "fog" | "smog" | "mixed"; level: string; severity: number; confidence: number; distanceKm: number; title: string; advice: string[]; speak: string; pm25: number | null; sources: string[] }
-interface RouteScore { id: string; name: string; distanceKm: number; travelMin: number; visibilityRisk: number; exposureIndex: number; cost: number; worst: { hazardType: string; level: string; km: number } | null }
+/** One route as ranked by the optimiser (the same ranking the Routes page shows). */
+interface RouteScore { routeId: string; name: string; distanceKm: number; expectedMin: number; riskKm: number; lowVisKm: number; peakPm25: number | null }
 
 const vehicleId = (() => {
   const k = "fogmesh-vehicle";
@@ -132,9 +133,10 @@ export default function Drive() {
   }, [warnings, speed]);
 
   const hazards = usePoll(async () => (await fetchHazards(region.id)).cells, 4000, [region.id]);
+  // Same ranking as the Routes page: one scorer (backend/src/optimiser.ts) for every screen.
   const routes = usePoll(async () => {
-    const r = await api<{ recommended: string; routes: RouteScore[]; trip: string; region: string }>(`/routes?region=${region.id}&trip=${trip.id}&profile=${profile}`);
-    return r.region === region.id && r.trip === trip.id ? r : null; // drop a late answer for another trip
+    const r = await api<{ bestNow: string; now: RouteScore[]; trip: string; region: string; profile: string; why: string }>(`/optimise?region=${region.id}&trip=${trip.id}&profile=${profile}`);
+    return r.region === region.id && r.trip === trip.id && r.profile === profile ? r : null; // drop a late answer
   }, 15000, [profile, region.id, trip.id]);
 
   async function report(kind: "tap_fog" | "tap_smog" | "tap_clear") {
@@ -164,14 +166,14 @@ export default function Drive() {
   }
 
   const top = warnings[0];
-  const rec = routes.data?.routes.find((r) => r.id === routes.data?.recommended);
-  const cur = routes.data?.routes.find((r) => r.id === routeId);
+  const rec = routes.data?.now.find((r) => r.routeId === routes.data?.bestNow);
+  const cur = routes.data?.now.find((r) => r.routeId === routeId);
   const remainingKm = Math.max(0, route.distanceKm - km);
   const nearby: HazardCell[] = hazards.data ?? [];
 
   const layers = [
-    hazardLayer(nearby, "severity"),
-    routesLayer(routeId, routes.data?.recommended, routesOf(region.id, trip.id)),
+    hexLayer(nearby),
+    routesLayer(routeId, routes.data?.bestNow, routesOf(region.id, trip.id)),
     vehiclesLayer([{ id: vehicleId, lat: pos.lat, lng: pos.lng, source: posMode === "demo" ? "sim" : "real", warned: !!top }], "me"),
   ];
 
@@ -215,7 +217,7 @@ export default function Drive() {
               {region.trips.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           )}
-          <p>{cur ? `${cur.name} · ${Math.round(cur.travelMin)} min · ${cur.distanceKm} km` : route.name}</p>
+          <p>{cur ? `${cur.name} · ${Math.round(cur.expectedMin)} min · ${cur.distanceKm} km` : route.name}</p>
         </div>
         {posError && <ErrorBox error={`Live warnings paused: ${posError}`} />}
         {gpsError && posMode === "gps" && <ErrorBox error={gpsError} />}
@@ -230,38 +232,29 @@ export default function Drive() {
           {toast && <div className="toast" role="status"><Icon name="location" size={18} />{toast}</div>}
         </section>
 
-        <section aria-label="Routes">
+        <section aria-label="Route">
           <div className="sheet-title">
-            Routes
-            <Segmented label="Routing profile" value={profile} onChange={setProfile}
+            Your route
+            <Segmented label="What matters most" value={profile} onChange={setProfile}
               options={[{ value: "safety", label: "Avoid fog" }, { value: "health", label: "Avoid smog" }]} />
           </div>
-          {routes.loading && !routes.data && <Spinner label="Scoring routes…" />}
           {routes.error && !routes.data && <ErrorBox error={routes.error} onRetry={routes.refresh} />}
-          {routes.data && (
-            <ul className="routes">
-              {routes.data.routes.map((r) => (
-                <li key={r.id} className={r.id === routeId ? "active" : ""}>
-                  <button onClick={() => setRouteId(r.id)} aria-pressed={r.id === routeId}>
-                    <span className="radio">{r.id === routeId && <Icon name="check" strokeWidth={3} />}</span>
-                    <span className="route-main">
-                      <span className="route-name">{r.name}{r.id === routes.data!.recommended && <span className="pill">Recommended</span>}</span>
-                      <span className="route-meta" style={{ display: "block" }}>
-                        {r.distanceKm} km · fog {r.visibilityRisk >= 0.3 ? `${r.visibilityRisk.toFixed(1)} km` : "none"} · smog dose {r.exposureIndex < 1 ? "low" : r.exposureIndex < 4 ? "medium" : "high"}
-                        {r.worst && <> · {TYPE_LABEL[r.worst.hazardType as keyof typeof TYPE_LABEL] ?? r.worst.hazardType} ({r.worst.level})</>}
-                      </span>
-                    </span>
-                    <span className="route-time">{Math.round(r.travelMin)}<small>min</small></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          {!routes.data && !routes.error && <Spinner label="Checking routes…" />}
+          {cur && (
+            <div className="route-now">
+              <span className="route-now-name">{cur.name}{cur.routeId === routes.data?.bestNow && <span className="pill">Best now</span>}</span>
+              <span className="route-meta">{Math.round(cur.expectedMin)} min · fog {cur.riskKm >= 0.3 ? `${cur.riskKm.toFixed(1)} km` : "none"}</span>
+            </div>
           )}
-          {rec && cur && rec.id !== routeId && (
-            <button className="btn btn-primary wide btn-lg" onClick={() => setRouteId(rec.id)}>
-              <Icon name="route" size={18} /> Switch to {rec.name}
-            </button>
+          {rec && cur && rec.routeId !== routeId && (
+            <>
+              <p className="route-why">{routes.data?.why}</p>
+              <button className="btn btn-primary wide btn-lg" onClick={() => setRouteId(rec.routeId)}>
+                <Icon name="route" size={18} /> Switch to {rec.name}
+              </button>
+            </>
           )}
+          <Link className="btn btn-plain wide" to="/routes">Plan: compare routes and when to leave <Icon name="chevron" size={14} /></Link>
         </section>
 
         <section aria-label="Settings">
@@ -281,7 +274,7 @@ export default function Drive() {
               </div>
             )}
             <Switch label={<span className="row gap"><Icon name="speaker" size={18} /> Voice alerts</span>} checked={voice} onChange={setVoice} />
-            <Link to="/ops"><span>Operations map</span><Icon name="chevron" size={16} /></Link>
+            <Link to="/ops"><span>Live map</span><Icon name="chevron" size={16} /></Link>
           </div>
         </section>
 

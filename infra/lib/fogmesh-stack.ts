@@ -2,7 +2,7 @@ import * as path from "node:path";
 import {
   Stack, StackProps, Duration, RemovalPolicy, CfnOutput, Aws,
   aws_dynamodb as ddb, aws_sqs as sqs, aws_s3 as s3, aws_s3_deployment as s3deploy,
-  aws_cloudfront as cf, aws_cloudfront_origins as origins, aws_lambda as lambda, aws_lambda_nodejs as nodejs,
+  aws_lambda as lambda, aws_lambda_nodejs as nodejs,
   aws_lambda_event_sources as les, aws_logs as logs, aws_iam as iam, aws_stepfunctions as sfn,
   aws_stepfunctions_tasks as tasks, aws_cloudwatch as cw, aws_scheduler as scheduler, aws_scheduler_targets as targets,
   aws_location as location, custom_resources as cr, aws_amplify as amplify,
@@ -157,45 +157,11 @@ export class FogMeshStack extends Stack {
     // ---------------- Edge ----------------
     // Default: API Gateway is the HTTPS front door for everything. /api/* goes to the API Lambda, every other
     // path to a small static-file Lambda that reads the private S3 bucket (same origin, no CORS).
-    // With `-c edge=cloudfront` (accounts where CloudFront is enabled) a CloudFront distribution sits in front instead.
-    const useCloudFront = this.node.tryGetContext("edge") === "cloudfront";
     const staticFn = fn("StaticFn", "static.ts", "handler", { memorySize: 256, environment: { SITE_BUCKET: site.bucketName, NODE_OPTIONS: "--enable-source-maps" } });
     site.grantRead(staticFn);
     httpApi.addRoutes({ path: "/", methods: [apigw.HttpMethod.GET, apigw.HttpMethod.HEAD], integration: new apigwInt.HttpLambdaIntegration("StaticRootInt", staticFn) });
     httpApi.addRoutes({ path: "/{proxy+}", methods: [apigw.HttpMethod.GET, apigw.HttpMethod.HEAD], integration: new apigwInt.HttpLambdaIntegration("StaticInt", staticFn) });
 
-    let dist: cf.Distribution | undefined;
-    if (useCloudFront) {
-      const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(site);
-      const apiOrigin = new origins.HttpOrigin(`${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`, { protocolPolicy: cf.OriginProtocolPolicy.HTTPS_ONLY });
-      const apiCache = new cf.CachePolicy(this, "ApiCache", {
-        cachePolicyName: "fogmesh-api-short",
-        minTtl: Duration.seconds(0), defaultTtl: Duration.seconds(0), maxTtl: Duration.seconds(10),
-        queryStringBehavior: cf.CacheQueryStringBehavior.all(),
-        enableAcceptEncodingGzip: true, enableAcceptEncodingBrotli: true,
-      });
-      dist = new cf.Distribution(this, "Site", {
-        comment: "FogMesh",
-        defaultRootObject: "index.html",
-        defaultBehavior: { origin: s3Origin, viewerProtocolPolicy: cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS, compress: true },
-        additionalBehaviors: {
-          "/api/*": {
-            origin: apiOrigin,
-            viewerProtocolPolicy: cf.ViewerProtocolPolicy.HTTPS_ONLY,
-            allowedMethods: cf.AllowedMethods.ALLOW_ALL,
-            cachePolicy: apiCache,
-            originRequestPolicy: cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-            compress: true,
-          },
-          "/results/*": { origin: s3Origin, viewerProtocolPolicy: cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS, compress: true },
-        },
-        errorResponses: [
-          { httpStatus: 403, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
-          { httpStatus: 404, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
-        ],
-        priceClass: cf.PriceClass.PRICE_CLASS_200,
-      });
-    }
     const apiHost = `${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`;
 
     // ---------------- Frontend: AWS Amplify Hosting (manual deploys of web/dist, see scripts/deploy.sh) ----------------
@@ -232,7 +198,7 @@ export class FogMeshStack extends Stack {
     });
     const branch = new amplify.CfnBranch(this, "WebMain", { appId: amp.attrAppId, branchName: "main", stage: "PRODUCTION", enableAutoBuild: false });
     const amplifyHost = `${branch.branchName}.${amp.attrDefaultDomain}`;
-    const siteHost = dist ? dist.distributionDomainName : amplifyHost;
+    const siteHost = amplifyHost;
 
     // ---------------- Maps: Amazon Location Service API key (tiles only, locked to our domain) ----------------
     // The original key stays exactly as first deployed: Amazon Location refuses to narrow or change a key that was
@@ -278,7 +244,6 @@ export class FogMeshStack extends Stack {
         }),
       ],
       exclude: ["results/*"],
-      ...(dist ? { distribution: dist, distributionPaths: ["/*"] } : {}),
       memoryLimit: 512,
     });
 

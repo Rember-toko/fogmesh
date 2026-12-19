@@ -2,7 +2,8 @@
 // in plain words, how the alternatives compare, and when it is best to leave. Re-scored every 30 s.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapView } from "../components/MapView";
-import { routesLayer, roadHazardsLayer, plainHexLayer, PLAIN_RGB } from "../components/layers";
+import { routesLayer, roadHazardsLayer, hexLayer, PLAIN_RGB } from "../components/layers";
+import { HexLegend } from "../components/HexLegend";
 import { Icon } from "../components/Icon";
 import { Segmented, ErrorBox, Spinner } from "../components/ui";
 import { api } from "../lib/api";
@@ -73,7 +74,7 @@ export default function Optimiser() {
   const minC = Math.min(...leave.map((x) => x.cost)), maxC = Math.max(...leave.map((x) => x.cost));
 
   const layers = [
-    plainHexLayer(cells.filter((c) => c.type !== "unknown")),
+    hexLayer(cells),
     routesLayer(o?.bestNow, undefined, tripRoutes),
     roadHazardsLayer((road.data?.hazards ?? []).filter((h) => h.lat >= region.bbox[1] && h.lat <= region.bbox[3] && h.lng >= region.bbox[0] && h.lng <= region.bbox[2])),
   ];
@@ -89,13 +90,7 @@ export default function Optimiser() {
     <main className="dash">
       <section className="dash-map">
         <MapView key={`${region.id}:${trip.id}`} layers={layers} initialView={viewFor(tripRoutes, Math.min(820, window.innerWidth - 40), 0.08)} controlsAt="bottom-right" getTooltip={tooltip} />
-        <div className="dash-legend glass">
-          <span><i style={{ background: `rgb(${PLAIN_RGB.fog})` }} /> Fog</span>
-          <span><i style={{ background: `rgb(${PLAIN_RGB.smog})` }} /> Smog</span>
-          <span><i style={{ background: `rgb(${PLAIN_RGB.mixed})` }} /> Both</span>
-          <span><i style={{ background: `rgb(${PLAIN_RGB.clear})`, opacity: .5 }} /> Clear</span>
-          <span className="dash-legend-note">Stronger colour = worse · each hex ≈ {region.h3Res >= 9 ? "0.1" : "0.7"} km²</span>
-        </div>
+        <HexLegend h3Res={region.h3Res} />
         <div className="dash-now glass">
           <b>{region.name} right now</b>
           <span>{hazards.data ? `${counts.fog} fog · ${counts.smog} smog hexes` : "Loading map…"}</span>

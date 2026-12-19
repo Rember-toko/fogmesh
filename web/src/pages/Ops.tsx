@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { MapView } from "../components/MapView";
-import { hazardLayer, routesLayer, samplePointsLayer, vehiclesLayer, roadHazardsLayer, ColorMode } from "../components/layers";
-import { SourceTag, Spinner, Empty, ErrorBox, Stat, Segmented } from "../components/ui";
+import { hexLayer, routesLayer, samplePointsLayer, vehiclesLayer, roadHazardsLayer } from "../components/layers";
+import { HexLegend } from "../components/HexLegend";
+import { SourceTag, Spinner, Empty, ErrorBox, Stat } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { api, post, latencies, p50, netStats } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { fetchHazards, HazardCell, TYPE_LABEL, severityLevel, fmtAgo, TYPE_COLORS, severityColor } from "../lib/data";
+import { fetchHazards, HazardCell, TYPE_LABEL, severityLevel, fmtAgo } from "../lib/data";
 import { useRegion, routeById } from "../lib/region";
 
 type Src = "real" | "sim" | "env";
@@ -16,7 +17,6 @@ export default function Ops() {
   const demoRoute = routeById(region.demo.routeId)!;
   const demoWhere = `near km ${region.demo.fogKm} of ${demoRoute.name}`;
   const [src, setSrc] = useState<Record<Src, boolean>>({ real: true, sim: true, env: true });
-  const [mode, setMode] = useState<ColorMode>("severity");
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
   const [demoMsg, setDemoMsg] = useState<string | null>(null);
   const qs = `real=${+src.real}&sim=${+src.sim}&env=${+src.env}`;
@@ -37,7 +37,7 @@ export default function Ops() {
 
   const layers = [
     routesLayer(),
-    hazardLayer(cells, mode),
+    hexLayer(cells),
     samplePointsLayer(src.env),
     roadHazardsLayer((road.data?.hazards ?? []).filter((h) => (src[h.source as Src] ?? true) && inCity(h))),
     vehiclesLayer(vs),
@@ -92,12 +92,8 @@ export default function Ops() {
               </button>
             ))}
           </div>
-          <div className="seg-float glass">
-            <Segmented label="Colour by" value={mode} onChange={setMode}
-              options={[{ value: "severity", label: "Severity" }, { value: "type", label: "Hazard type" }]} />
-          </div>
         </div>
-        <Legend mode={mode} />
+        <HexLegend h3Res={region.h3Res} className="ops-legend" />
         {hazards.loading && !hazards.data && <div className="map-overlay"><Spinner label="Loading hazard map…" /></div>}
         {hazards.error && <div className="map-error"><ErrorBox error={`Hazard map: ${hazards.error} (showing last good data)`} onRetry={hazards.refresh} /></div>}
       </div>
@@ -201,14 +197,3 @@ function kindInfo(k: string): { label: string; icon: string; cls: string } {
   } as Record<string, { label: string; icon: string; cls: string }>)[k] ?? { label: k, icon: "location", cls: "g-probe" };
 }
 
-function Legend({ mode }: { mode: ColorMode }) {
-  const items = mode === "severity"
-    ? [["none", 0.05], ["low", 0.2], ["moderate", 0.45], ["high", 0.7], ["severe", 0.9]].map(([l, s]) => [l as string, severityColor(s as number)] as const)
-    : (["clear", "haze", "fog", "smog", "mixed"] as const).map((t) => [TYPE_LABEL[t], TYPE_COLORS[t]] as const);
-  return (
-    <div className="legend glass">
-      {items.map(([l, c]) => <span key={l}><i style={{ background: `rgb(${c.join(",")})` }} />{l}</span>)}
-      <span className="secondary">Opacity shows confidence</span>
-    </div>
-  );
-}

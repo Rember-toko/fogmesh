@@ -21,11 +21,11 @@ export default function App() {
           <span>FogMesh</span>
         </NavLink>
         <nav className="tabs" aria-label="Sections">
+          <NavLink to="/routes"><Icon name="route" /><span>Plan</span></NavLink>
           <NavLink to="/drive"><Icon name="car" /><span>Drive</span></NavLink>
-          <NavLink to="/routes"><Icon name="route" /><span>Routes</span></NavLink>
-          <NavLink to="/vision"><Icon name="eye" /><span>Vision</span></NavLink>
-          <NavLink to="/ops"><Icon name="map" /><span>Operations</span></NavLink>
-          <NavLink to="/scenarios"><Icon name="chart" /><span>Scenarios</span></NavLink>
+          <NavLink to="/ops"><Icon name="map" /><span>Live map</span></NavLink>
+          <NavLink to="/vision"><Icon name="camera" /><span>Cameras</span></NavLink>
+          <NavLink to="/scenarios"><Icon name="chart" /><span>What-if</span></NavLink>
         </nav>
         <div className="bar-end">
           <div className="city-switch" role="radiogroup" aria-label="City">

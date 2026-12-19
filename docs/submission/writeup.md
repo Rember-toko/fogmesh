@@ -35,7 +35,7 @@ FogMesh is a live digital twin of fog and smog for two regions, switched from th
   - Potholes, animals and people in the driving path that persist for 3 frames raise an alert and can be reported to the shared map, where the optimiser counts them.
   - A fog slider shows how detection degrades as visibility drops, which is why FogMesh also asks drivers what they see.
 - **Operations dashboard:**
-  - A live hex map coloured by severity, with opacity showing confidence. A hazard-type view is also available.
+  - A live hex map: colour shows fog, smog or both, and stronger colour means worse. Every map in the app uses the same legend.
   - A vehicle layer, warning and observation feeds, and system health (feed age, queue depth, API latency).
   - **REAL / SIM / ENV filters.**
   - A deterministic one-click demo: ten simulated cars drive into a fog bank through the real pipeline.

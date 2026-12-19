@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-command deploy: build web app, deploy the CDK stack to ap-south-1, prime the env feed, print URLs.
 # Needs no `cdk bootstrap`: assets go to a private S3 bucket this script creates once.
-# Front door is API Gateway by default; pass EDGE=cloudfront to put CloudFront in front (if enabled on the account).
+# Front door: AWS Amplify Hosting for the web app; API Gateway serves /api (and a fallback copy of the site).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export AWS_REGION=ap-south-1 CDK_DEFAULT_REGION=ap-south-1
@@ -22,7 +22,6 @@ fi
 npm run test -w backend
 npm run build -w web
 CTX=()
-[ "${EDGE:-}" = "cloudfront" ] && CTX+=(-c edge=cloudfront)
 # New accounts can have CloudWatch (alarms/dashboards) still awaiting activation; skip those until it is on.
 if ! aws cloudwatch describe-alarms --max-records 1 >/dev/null 2>&1; then
   echo "CloudWatch API not enabled on this account yet: deploying without alarms + dashboard (re-run later to add them)"
