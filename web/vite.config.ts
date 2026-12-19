@@ -3,13 +3,14 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 // ONNX Runtime Web's .wasm (29 MB with WebGPU) is loaded at runtime from `ortBase` (default: jsDelivr, pinned version),
-// so the copy Vite would emit is dropped: it is above Cloudflare Pages' 25 MiB per-file limit and Lambda's 6 MB response cap.
+// so the copy Vite would emit is dropped: it is above Amplify's and Lambda's per-response limits and would slow every deploy.
 const dropOrtWasm = (): Plugin => ({
   name: "fogmesh-drop-ort-wasm",
   generateBundle(_o, bundle) { for (const k of Object.keys(bundle)) if (/ort-wasm[^/]*\.wasm$/.test(k)) delete bundle[k]; },
 });
 
-// In dev, /api and /results are proxied to the deployed CloudFront site (set FOGMESH_URL).
+// In dev, /api, /results and /config.json are proxied to FOGMESH_URL (local mode or the AWS site; the AWS map key
+// also allows http://localhost:5173).
 const target = process.env.FOGMESH_URL;
 
 export default defineConfig({

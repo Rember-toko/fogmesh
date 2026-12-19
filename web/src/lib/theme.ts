@@ -1,23 +1,14 @@
-// Light / dark appearance that follows the system setting, plus the colours canvas-drawn things
+// One light appearance, plus the colours canvas-drawn things
 // (deck.gl layers, Recharts) need as values rather than CSS variables.
-import { useEffect, useState } from "react";
 
 export type Scheme = "light" | "dark";
-const query = () => window.matchMedia("(prefers-color-scheme: dark)");
 
 export function currentScheme(): Scheme {
-  return typeof window !== "undefined" && query().matches ? "dark" : "light";
+  return "light"; // one calm light theme everywhere (maps, charts and panels)
 }
 
 export function useScheme(): Scheme {
-  const [s, setS] = useState<Scheme>(currentScheme);
-  useEffect(() => {
-    const q = query();
-    const on = () => setS(q.matches ? "dark" : "light");
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, []);
-  return s;
+  return "light";
 }
 
 type RGB = [number, number, number];

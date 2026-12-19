@@ -5,7 +5,7 @@ export interface AppConfig {
   mapStyle?: string;
   builtAt?: string;
   local?: boolean;
-  platform?: "aws" | "cloudflare" | "local";
+  platform?: "aws" | "local";
   modelBase?: string; // where the ONNX detection models are served from
   ortBase?: string; // where ONNX Runtime Web's .wasm files are loaded from
 }
@@ -22,14 +22,14 @@ export function loadConfig(): Promise<AppConfig> {
 
 /**
  * Map style: Amazon Location Service (Maps v2) when a key is configured (the AWS deployment);
- * otherwise OpenFreeMap's free vector tiles (OpenStreetMap data), used by the Cloudflare backup and local mode.
+ * otherwise OpenFreeMap's free vector tiles (OpenStreetMap data), used in local mode.
  */
 export function mapStyleFor(cfg: AppConfig | null, scheme: "light" | "dark" = "dark"): string | object {
   if (cfg?.mapKey) {
-    const style = cfg.mapStyle ?? "Monochrome";
+    const style = cfg.mapStyle ?? "Standard";
     return `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/${style}/descriptor?key=${encodeURIComponent(cfg.mapKey)}&color-scheme=${scheme === "dark" ? "Dark" : "Light"}`;
   }
-  return `https://tiles.openfreemap.org/styles/${scheme === "dark" ? "dark" : "positron"}`;
+  return `https://tiles.openfreemap.org/styles/${scheme === "dark" ? "dark" : "liberty"}`;
 }
 
 export const mapAttribution = (cfg: AppConfig | null) =>
