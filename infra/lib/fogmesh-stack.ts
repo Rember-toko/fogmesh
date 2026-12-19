@@ -71,7 +71,9 @@ export class FogMeshStack extends Stack {
 
     const fuseFn = fn("FuseFn", "fuse.ts", "handler", { timeout: Duration.seconds(30) });
     fuseFn.addEventSource(new les.SqsEventSource(queue, {
-      batchSize: 25, maxBatchingWindow: Duration.seconds(1), reportBatchItemFailures: true, maxConcurrency: 2,
+      // batch size 10 with no batching window: SQS hands reports over at once (a window, required above 10, delayed
+      // pickup on an idle queue by ~20 s). The fuse groups by cell, so smaller batches cost little.
+      batchSize: 10, reportBatchItemFailures: true, maxConcurrency: 2,
     }));
     table.grantReadWriteData(fuseFn);
 
