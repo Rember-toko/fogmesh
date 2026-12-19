@@ -143,6 +143,11 @@ export class FogMeshStack extends Stack {
         "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*",
       ],
     }));
+    // Navigation: live routes (traffic, turn-by-turn) and place search from Amazon Location Service (Routes v2, Places v2).
+    apiFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["geo-routes:CalculateRoutes", "geo-places:SearchText", "geo-places:ReverseGeocode"],
+      resources: [`arn:aws:geo-routes:${Aws.REGION}::provider/default`, `arn:aws:geo-places:${Aws.REGION}::provider/default`],
+    }));
     queue.grantSendMessages(apiFn);
     queue.grant(apiFn, "sqs:GetQueueAttributes");
     machine.grantStartExecution(apiFn);
@@ -240,7 +245,7 @@ export class FogMeshStack extends Stack {
         s3deploy.Source.asset(path.join(ROOT, "web", "dist")),
         s3deploy.Source.jsonData("config.json", {
           apiBase: "/api", region: Aws.REGION, mapKey: keyValue.getResponseField("Key"),
-          mapStyle: "Monochrome", builtAt: new Date().toISOString(),
+          mapStyle: "Standard", builtAt: new Date().toISOString(),
         }),
       ],
       exclude: ["results/*"],

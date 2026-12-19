@@ -16,6 +16,7 @@ import { fuseAll, parseSources, toWire } from "../hazards.js";
 import { DEFAULT_PARAMS } from "../sim.js";
 import * as store from "../store.js";
 import { optimise, RoadHazard } from "../optimiser.js";
+import { navigate, searchPlaces, reverse, LngLat, Priority } from "../nav.js";
 
 const logger = new Logger({ serviceName: "fogmesh-api" });
 const metrics = new Metrics({ namespace: "FogMesh", serviceName: "api" });
@@ -109,6 +110,9 @@ async function optimiseTrip(q: Record<string, string | undefined>, region: strin
   return { o, changes };
 }
 
+const navCache = new Map<string, { at: number; body: unknown }>();
+const placeCache = new Map<string, unknown[]>();
+
 type Handler = (e: APIGatewayProxyEventV2, p: Record<string, string>) => Promise<APIGatewayProxyResultV2>;
 
 const routes: [string, RegExp, Handler][] = [
@@ -124,6 +128,53 @@ const routes: [string, RegExp, Handler][] = [
       // shared-snapshot micro-cache on this warm instance: how many reads were served without touching DynamoDB
       cache: { snapshotHits: snapStats.hits, snapshotMisses: snapStats.misses, windowMs: SNAP_MS },
     });
+  }],
+
+  // ---- Navigation (any trip in India): Amazon Location routes + places, scored with live weather and the crowd map ----
+  ["POST", /^\/api\/navigate$/, async (e) => {
+    const b = parseBody(e);
+    const pt = (v: any, name: string): LngLat => {
+      if (!Array.isArray(v) || v.length !== 2) throw new HttpError(400, `${name} must be [lng, lat]`);
+      return [num(v[0], 65, 100, `${name}[0] (lng)`), num(v[1], 5, 40, `${name}[1] (lat)`)];
+    };
+    const from = pt(b.from, "from"), to = pt(b.to, "to");
+    const priority: Priority = b.priority === "time" || b.priority === "health" ? b.priority : "safety";
+    let current: { coords: LngLat[]; remainingMin: number } | null = null;
+    if (b.current && Array.isArray(b.current.coords) && b.current.coords.length >= 2 && b.current.coords.length <= 2000) {
+      current = { coords: b.current.coords.map((c: any, i: number) => pt(c, `current.coords[${i}]`)), remainingMin: num(b.current.remainingMin, 0, 2000, "current.remainingMin") };
+    }
+    const key = `${from.map((x) => x.toFixed(3))}|${to.map((x) => x.toFixed(3))}|${priority}`;
+    const hit = !current && navCache.get(key);
+    if (hit && Date.now() - hit.at < 60_000) return json(200, hit.body);
+    try {
+      const res = await navigate({ from, to, priority, current, crowd: (cells) => store.batchEvidence(cells) });
+      metrics.addMetric("NavigateRequests", MetricUnit.Count, 1);
+      if (!current) { navCache.set(key, { at: Date.now(), body: res }); if (navCache.size > 200) navCache.delete(navCache.keys().next().value!); }
+      return json(200, res);
+    } catch (err: any) {
+      if (err?.status === 404 || err?.name === "ValidationException") throw new HttpError(404, "No driving route found between these places");
+      if (err?.name === "CredentialsProviderError" || err?.name === "UnrecognizedClientException")
+        throw new HttpError(503, "Amazon Location is not reachable: sign in with `aws login`, or run `npm run start:aws` to use the deployed API");
+      throw err;
+    }
+  }],
+
+  ["GET", /^\/api\/places$/, async (e) => {
+    const q = (e.queryStringParameters?.q ?? "").trim();
+    if (q.length < 2 || q.length > 120) throw new HttpError(400, "q must be 2-120 characters");
+    const lat = Number(e.queryStringParameters?.lat), lng = Number(e.queryStringParameters?.lng);
+    const near: LngLat | null = Number.isFinite(lat) && Number.isFinite(lng) ? [lng, lat] : null;
+    const key = `${q.toLowerCase()}|${near ? near.map((x) => x.toFixed(1)) : ""}`;
+    const hit = placeCache.get(key);
+    if (hit) return json(200, { places: hit }, 300);
+    const places = await searchPlaces(q, near);
+    placeCache.set(key, places); if (placeCache.size > 500) placeCache.delete(placeCache.keys().next().value!);
+    return json(200, { places }, 300);
+  }],
+
+  ["GET", /^\/api\/places\/reverse$/, async (e) => {
+    const lat = num(Number(e.queryStringParameters?.lat), 5, 40, "lat"), lng = num(Number(e.queryStringParameters?.lng), 65, 100, "lng");
+    return json(200, { place: await reverse([lng, lat]) }, 300);
   }],
 
   ["GET", /^\/api\/regions$/, async () => {
