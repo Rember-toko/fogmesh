@@ -14,6 +14,15 @@ Local backend, 19 Dec 2026:
 | Quiet city (no crowd reports) | 2,858 KB | 28.8 KB | 32.7 KB | **98.9%** |
 | During the Bellandur fog demo (10 cars reporting) | 2,982 KB | 259.1 KB | **39.8 KB** | **98.7%** |
 
+Deployed stack (Amplify → API Gateway → Lambda in Mumbai), 15 polls 2 s apart, 19 Dec 2026:
+
+| Situation | Naive | gzip + ETag/304 | Two layers (the app) | Saving vs naive |
+|---|---|---|---|---|
+| Quiet city | 2,234 KB | 15.4 KB | 18.3 KB | **99.2%** |
+| During the Bellandur fog demo | 2,192 KB | 195.2 KB | **36.8 KB** | **98.3%** |
+
+On the same run, the shared snapshot served 33 of 63 reads (52%) without touching DynamoDB.
+
 During the demo the full map changes every poll (crowd evidence fades every second), so ETags alone save nothing beyond
 gzip. Splitting the map into two layers is what keeps it small: the base layer still came back `304` on 18 of 20 polls,
 and the live layer averaged 1.9 KB.
