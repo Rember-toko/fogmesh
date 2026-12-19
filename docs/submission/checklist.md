@@ -5,7 +5,7 @@
 - [x] `POST /api/navigate` on AWS: Delhi → Agra gives 3 Amazon Location routes in 3.6 s, with live PM2.5 smog stretches (19 Dec).
 - [x] `GET /api/places?q=Agra` returns Amazon Location Places results (19 Dec).
 - [x] Dashcam on AWS: the motorway-fog clip reads **Poor** and alerts "Visibility dropping"; the city clip stays **Clear** with no false pothole alerts (19 Dec).
-- [ ] Navigate → Electronic City → Whitefield → **Start** → **Simulate fog reports ahead** → fog banner, then **Safer route found** (after the redeploy with the two-step re-check).
+- [x] Navigate → Electronic City → Whitefield → **Start** → **Simulate fog reports ahead** → "Dense fog in 3.6 km, keep under 25 km/h", then **Safer route found**, auto-switch after 10 s (19 Dec, on AWS).
 - [ ] Open the site on a phone, install it (Add to Home Screen), and check GPS navigation and voice.
 - [ ] Bedrock: `aws bedrock-runtime converse --region ap-south-1 --model-id in.anthropic.claude-haiku-5-5 ...` works (on 19 Dec it returned "Operation not allowed").
 - [x] Scenarios → 20 seeds × 4 fleets → SUCCEEDED (19 Dec: 80 runs in 7 s).
