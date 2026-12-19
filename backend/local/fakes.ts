@@ -12,6 +12,9 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 type Item = Record<string, any>;
 const tables = new Map<string, Map<string, Item>>(); // pk -> sk -> item (one table is enough)
 const part = (pk: string) => tables.get(pk) ?? tables.set(pk, new Map()).get(pk)!;
+/** Partitions written since the last snapshot (used by the Cloudflare Durable Object to persist only what changed). */
+export const dirty = new Set<string>();
+const touch = (pk: string) => { dirty.add(pk); return part(pk); };
 const alive = (it: Item | undefined) => (it && (typeof it.ttl !== "number" || it.ttl > Date.now() / 1000) ? it : undefined);
 const clone = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
 
@@ -19,7 +22,7 @@ function ddbSend(cmd: any): any {
   const i = cmd.input;
   if (cmd instanceof GetCommand) return { Item: clone(alive(part(i.Key.pk).get(i.Key.sk))) };
   if (cmd instanceof PutCommand) {
-    const p = part(i.Item.pk);
+    const p = touch(i.Item.pk);
     const cur = alive(p.get(i.Item.sk));
     if (i.ConditionExpression === "attribute_not_exists(pk)" && cur) throw conditionFailed();
     if (i.ConditionExpression === "ver = :v" && cur?.ver !== i.ExpressionAttributeValues[":v"]) throw conditionFailed();
@@ -42,12 +45,15 @@ function ddbSend(cmd: any): any {
   }
   if (cmd instanceof BatchWriteCommand) {
     for (const reqs of Object.values<any[]>(i.RequestItems)) {
-      for (const r of reqs) if (r.PutRequest) part(r.PutRequest.Item.pk).set(r.PutRequest.Item.sk, clone(r.PutRequest.Item));
+      for (const r of reqs) {
+        if (r.PutRequest) touch(r.PutRequest.Item.pk).set(r.PutRequest.Item.sk, clone(r.PutRequest.Item));
+        if (r.DeleteRequest) touch(r.DeleteRequest.Key.pk).delete(r.DeleteRequest.Key.sk);
+      }
     }
     return { UnprocessedItems: {} };
   }
   if (cmd instanceof UpdateCommand) {
-    const p = part(i.Key.pk);
+    const p = touch(i.Key.pk);
     const it = p.get(i.Key.sk) ?? { ...i.Key };
     // Only the "SET #k0 = :v0, #k1 = :v1" form used by store.updateScenario is supported
     for (const m of (i.UpdateExpression as string).matchAll(/#(k\d+) = :(v\d+)/g)) {
@@ -60,9 +66,20 @@ function ddbSend(cmd: any): any {
 }
 const conditionFailed = () => new ConditionalCheckFailedException({ message: "The conditional request failed", $metadata: {} });
 
+/** Live (non-expired) items of one partition, for persistence. */
+export function snapshotPartition(pk: string): [string, Item][] {
+  const p = part(pk);
+  for (const [k, v] of p) if (!alive(v)) p.delete(k); // TTL: drop expired rows from memory too
+  return [...p.entries()];
+}
+export function restorePartition(pk: string, rows: [string, Item][]) {
+  tables.set(pk, new Map(rows));
+}
+
 // ---------- queue, workflow, async invoke, results bucket ----------
 export const queue: { id: string; body: string }[] = [];
 export const objects = new Map<string, { body: string; type: string }>();
+export const dirtyObjects = new Set<string>();
 
 export interface Wiring {
   startExecution(input: any): Promise<void>;
@@ -95,6 +112,7 @@ export function installFakes(wire: Wiring) {
   patch(S3Client, (cmd) => {
     if (!(cmd instanceof PutObjectCommand)) throw new Error("fake S3: unsupported");
     objects.set(cmd.input.Key!, { body: String(cmd.input.Body), type: cmd.input.ContentType ?? "application/octet-stream" });
+    dirtyObjects.add(cmd.input.Key!);
     return {};
   });
 }

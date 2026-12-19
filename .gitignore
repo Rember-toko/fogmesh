@@ -8,3 +8,13 @@ cdk.out/
 web/public/config.json
 .DS_Store
 cdk-outputs.json
+
+# secrets
+*api*.txt
+kaggle.json
+access_token
+.dev.vars
+ml/pothole/out/
+
+# Cloudflare local state
+.wrangler/
