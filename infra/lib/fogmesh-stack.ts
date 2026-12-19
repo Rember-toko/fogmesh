@@ -69,14 +69,14 @@ export class FogMeshStack extends Stack {
 
     const fuseFn = fn("FuseFn", "fuse.ts", "handler", { timeout: Duration.seconds(30) });
     fuseFn.addEventSource(new les.SqsEventSource(queue, {
-      batchSize: 25, maxBatchingWindow: Duration.seconds(1), reportBatchItemFailures: true, maxConcurrency: 3,
+      batchSize: 25, maxBatchingWindow: Duration.seconds(1), reportBatchItemFailures: true, maxConcurrency: 2,
     }));
     table.grantReadWriteData(fuseFn);
 
     const feedsFn = fn("FeedsFn", "feeds.ts", "handler", { timeout: Duration.seconds(30) });
     table.grantReadWriteData(feedsFn);
 
-    const schedulerGroup = new scheduler.ScheduleGroup(this, "Schedules", { scheduleGroupName: "fogmesh" });
+    const schedulerGroup = new scheduler.ScheduleGroup(this, "Schedules", { scheduleGroupName: "fogmesh", removalPolicy: RemovalPolicy.DESTROY });
     new scheduler.Schedule(this, "FeedsEvery15Min", {
       schedule: scheduler.ScheduleExpression.rate(Duration.minutes(15)),
       target: new targets.LambdaInvoke(feedsFn, { retryAttempts: 2 }),
@@ -101,7 +101,7 @@ export class FogMeshStack extends Stack {
       .addRetry({ errors: ["States.ALL"], maxAttempts: 2, interval: Duration.seconds(2), backoffRate: 2 });
     const fanOut = new sfn.Map(this, "ForEachSeedAndFleet", {
       itemsPath: sfn.JsonPath.stringAt("$.items"),
-      maxConcurrency: 5,
+      maxConcurrency: 3, // new accounts get 10 concurrent Lambdas in total; leave room for the API + site
       resultPath: "$.results",
     });
     fanOut.itemProcessor(runOne);
@@ -141,36 +141,49 @@ export class FogMeshStack extends Stack {
     const stage = httpApi.defaultStage!.node.defaultChild as apigw.CfnStage;
     stage.defaultRouteSettings = { throttlingRateLimit: 50, throttlingBurstLimit: 100, detailedMetricsEnabled: true };
 
-    // ---------------- Edge: CloudFront serves the web app, /results from S3, /api to API Gateway ----------------
-    const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(site);
-    const apiOrigin = new origins.HttpOrigin(`${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`, { protocolPolicy: cf.OriginProtocolPolicy.HTTPS_ONLY });
-    const apiCache = new cf.CachePolicy(this, "ApiCache", {
-      cachePolicyName: "fogmesh-api-short",
-      minTtl: Duration.seconds(0), defaultTtl: Duration.seconds(0), maxTtl: Duration.seconds(10),
-      queryStringBehavior: cf.CacheQueryStringBehavior.all(),
-      enableAcceptEncodingGzip: true, enableAcceptEncodingBrotli: true,
-    });
-    const dist = new cf.Distribution(this, "Site", {
-      comment: "FogMesh",
-      defaultRootObject: "index.html",
-      defaultBehavior: { origin: s3Origin, viewerProtocolPolicy: cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS, compress: true },
-      additionalBehaviors: {
-        "/api/*": {
-          origin: apiOrigin,
-          viewerProtocolPolicy: cf.ViewerProtocolPolicy.HTTPS_ONLY,
-          allowedMethods: cf.AllowedMethods.ALLOW_ALL,
-          cachePolicy: apiCache,
-          originRequestPolicy: cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          compress: true,
+    // ---------------- Edge ----------------
+    // Default: API Gateway is the HTTPS front door for everything. /api/* goes to the API Lambda, every other
+    // path to a small static-file Lambda that reads the private S3 bucket (same origin, no CORS).
+    // With `-c edge=cloudfront` (accounts where CloudFront is enabled) a CloudFront distribution sits in front instead.
+    const useCloudFront = this.node.tryGetContext("edge") === "cloudfront";
+    const staticFn = fn("StaticFn", "static.ts", "handler", { memorySize: 256, environment: { SITE_BUCKET: site.bucketName, NODE_OPTIONS: "--enable-source-maps" } });
+    site.grantRead(staticFn);
+    httpApi.addRoutes({ path: "/", methods: [apigw.HttpMethod.GET, apigw.HttpMethod.HEAD], integration: new apigwInt.HttpLambdaIntegration("StaticRootInt", staticFn) });
+    httpApi.addRoutes({ path: "/{proxy+}", methods: [apigw.HttpMethod.GET, apigw.HttpMethod.HEAD], integration: new apigwInt.HttpLambdaIntegration("StaticInt", staticFn) });
+
+    let dist: cf.Distribution | undefined;
+    if (useCloudFront) {
+      const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(site);
+      const apiOrigin = new origins.HttpOrigin(`${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`, { protocolPolicy: cf.OriginProtocolPolicy.HTTPS_ONLY });
+      const apiCache = new cf.CachePolicy(this, "ApiCache", {
+        cachePolicyName: "fogmesh-api-short",
+        minTtl: Duration.seconds(0), defaultTtl: Duration.seconds(0), maxTtl: Duration.seconds(10),
+        queryStringBehavior: cf.CacheQueryStringBehavior.all(),
+        enableAcceptEncodingGzip: true, enableAcceptEncodingBrotli: true,
+      });
+      dist = new cf.Distribution(this, "Site", {
+        comment: "FogMesh",
+        defaultRootObject: "index.html",
+        defaultBehavior: { origin: s3Origin, viewerProtocolPolicy: cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS, compress: true },
+        additionalBehaviors: {
+          "/api/*": {
+            origin: apiOrigin,
+            viewerProtocolPolicy: cf.ViewerProtocolPolicy.HTTPS_ONLY,
+            allowedMethods: cf.AllowedMethods.ALLOW_ALL,
+            cachePolicy: apiCache,
+            originRequestPolicy: cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+            compress: true,
+          },
+          "/results/*": { origin: s3Origin, viewerProtocolPolicy: cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS, compress: true },
         },
-        "/results/*": { origin: s3Origin, viewerProtocolPolicy: cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS, compress: true },
-      },
-      errorResponses: [
-        { httpStatus: 403, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
-        { httpStatus: 404, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
-      ],
-      priceClass: cf.PriceClass.PRICE_CLASS_200,
-    });
+        errorResponses: [
+          { httpStatus: 403, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
+          { httpStatus: 404, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
+        ],
+        priceClass: cf.PriceClass.PRICE_CLASS_200,
+      });
+    }
+    const siteHost = dist ? dist.distributionDomainName : `${httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com`;
 
     // ---------------- Maps: Amazon Location Service API key (tiles only, locked to our domain) ----------------
     const mapKey = new location.CfnAPIKey(this, "MapsKey", {
@@ -180,7 +193,7 @@ export class FogMeshStack extends Stack {
       restrictions: {
         allowActions: ["geo-maps:GetTile", "geo-maps:GetStaticMap"],
         allowResources: [`arn:aws:geo-maps:${Aws.REGION}::provider/default`],
-        allowReferers: [`https://${dist.distributionDomainName}/*`, "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
+        allowReferers: [`https://${siteHost}/*`, "http://localhost:5173/*", "http://127.0.0.1:5173/*"],
       },
     });
     const keyValue = new cr.AwsCustomResource(this, "MapsKeyValue", {
@@ -204,8 +217,7 @@ export class FogMeshStack extends Stack {
         }),
       ],
       exclude: ["results/*"],
-      distribution: dist,
-      distributionPaths: ["/*"],
+      ...(dist ? { distribution: dist, distributionPaths: ["/*"] } : {}),
       memoryLimit: 512,
     });
 
@@ -215,40 +227,45 @@ export class FogMeshStack extends Stack {
     const apiMetric = (metricName: string, statistic: string, label: string) =>
       new cw.Metric({ namespace: "AWS/ApiGateway", metricName, dimensionsMap: { ApiId: httpApi.apiId }, statistic, period: Duration.minutes(1), label });
 
-    const dlqAlarm = new cw.Alarm(this, "DlqNotEmpty", {
-      metric: dlq.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(1) }), threshold: 0,
-      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD, evaluationPeriods: 1, alarmName: "fogmesh-dlq-not-empty",
-      treatMissingData: cw.TreatMissingData.NOT_BREACHING,
-    });
-    const api5xx = new cw.Alarm(this, "Api5xx", {
-      metric: apiMetric("5xx", "Sum", "API 5xx"), threshold: 5, evaluationPeriods: 1, alarmName: "fogmesh-api-5xx",
-      treatMissingData: cw.TreatMissingData.NOT_BREACHING,
-    });
-    const feedAlarm = new cw.Alarm(this, "FeedFailing", {
-      metric: m("FeedFailure", "feeds", "Sum").with({ period: Duration.minutes(30) }), threshold: 1,
-      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD, evaluationPeriods: 1, alarmName: "fogmesh-feed-failing",
-      treatMissingData: cw.TreatMissingData.NOT_BREACHING,
-    });
+    // Alarms + dashboard need the CloudWatch API. On a brand-new account it can still be awaiting activation
+    // (Logs works, CloudWatch returns OptInRequired); deploy.sh then passes `-c cloudwatch=off` and adds them later.
+    if (this.node.tryGetContext("cloudwatch") !== "off") {
+      const dlqAlarm = new cw.Alarm(this, "DlqNotEmpty", {
+        metric: dlq.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(1) }), threshold: 0,
+        comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD, evaluationPeriods: 1, alarmName: "fogmesh-dlq-not-empty",
+        treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+      });
+      const api5xx = new cw.Alarm(this, "Api5xx", {
+        metric: apiMetric("5xx", "Sum", "API 5xx"), threshold: 5, evaluationPeriods: 1, alarmName: "fogmesh-api-5xx",
+        treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+      });
+      const feedAlarm = new cw.Alarm(this, "FeedFailing", {
+        metric: m("FeedFailure", "feeds", "Sum").with({ period: Duration.minutes(30) }), threshold: 1,
+        comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD, evaluationPeriods: 1, alarmName: "fogmesh-feed-failing",
+        treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+      });
 
-    const dash = new cw.Dashboard(this, "Dashboard", { dashboardName: "FogMesh" });
-    dash.addWidgets(
-      new cw.GraphWidget({ title: "Ingest -> fused latency (ms)", left: [m("IngestToFusedMs", "fuse", "p50", "p50"), m("IngestToFusedMs", "fuse", "p95", "p95")], width: 8 }),
-      new cw.GraphWidget({ title: "API latency (ms)", left: [apiMetric("Latency", "p50", "p50"), apiMetric("Latency", "p95", "p95")], width: 8 }),
-      new cw.GraphWidget({ title: "Throughput (per min)", left: [m("ObservationsAccepted", "api", "Sum", "accepted"), m("ObservationsFused", "fuse", "Sum", "fused")], right: [apiMetric("Count", "Sum", "API requests")], width: 8 }),
-    );
-    dash.addWidgets(
-      new cw.GraphWidget({ title: "Queue", left: [queue.metricApproximateNumberOfMessagesVisible({ label: "visible" }), queue.metricApproximateAgeOfOldestMessage({ label: "oldest (s)" })], right: [dlq.metricApproximateNumberOfMessagesVisible({ label: "DLQ" })], width: 8 }),
-      new cw.GraphWidget({ title: "Lambda errors / throttles", left: [apiFn.metricErrors({ label: "api errors" }), fuseFn.metricErrors({ label: "fuse errors" }), fuseFn.metricThrottles({ label: "fuse throttles" })], width: 8 }),
-      new cw.AlarmStatusWidget({ title: "Alarms", alarms: [dlqAlarm, api5xx, feedAlarm], width: 8 }),
-    );
-    dash.addWidgets(
-      new cw.GraphWidget({ title: "Feeds + warnings", left: [m("FeedSuccess", "feeds", "Sum", "feed ok"), m("FeedFailure", "feeds", "Sum", "feed failed")], right: [m("WarningsIssued", "api", "Sum", "warnings")], width: 12 }),
-      new cw.GraphWidget({ title: "Scenario runs", left: [machine.metricSucceeded({ label: "succeeded" }), machine.metricFailed({ label: "failed" })], right: [workerFn.metricDuration({ statistic: "p95", label: "worker p95 ms" })], width: 12 }),
-    );
+      const dash = new cw.Dashboard(this, "Dashboard", { dashboardName: "FogMesh" });
+      dash.addWidgets(
+        new cw.GraphWidget({ title: "Ingest -> fused latency (ms)", left: [m("IngestToFusedMs", "fuse", "p50", "p50"), m("IngestToFusedMs", "fuse", "p95", "p95")], width: 8 }),
+        new cw.GraphWidget({ title: "API latency (ms)", left: [apiMetric("Latency", "p50", "p50"), apiMetric("Latency", "p95", "p95")], width: 8 }),
+        new cw.GraphWidget({ title: "Throughput (per min)", left: [m("ObservationsAccepted", "api", "Sum", "accepted"), m("ObservationsFused", "fuse", "Sum", "fused")], right: [apiMetric("Count", "Sum", "API requests")], width: 8 }),
+      );
+      dash.addWidgets(
+        new cw.GraphWidget({ title: "Queue", left: [queue.metricApproximateNumberOfMessagesVisible({ label: "visible" }), queue.metricApproximateAgeOfOldestMessage({ label: "oldest (s)" })], right: [dlq.metricApproximateNumberOfMessagesVisible({ label: "DLQ" })], width: 8 }),
+        new cw.GraphWidget({ title: "Lambda errors / throttles", left: [apiFn.metricErrors({ label: "api errors" }), fuseFn.metricErrors({ label: "fuse errors" }), fuseFn.metricThrottles({ label: "fuse throttles" })], width: 8 }),
+        new cw.AlarmStatusWidget({ title: "Alarms", alarms: [dlqAlarm, api5xx, feedAlarm], width: 8 }),
+      );
+      dash.addWidgets(
+        new cw.GraphWidget({ title: "Feeds + warnings", left: [m("FeedSuccess", "feeds", "Sum", "feed ok"), m("FeedFailure", "feeds", "Sum", "feed failed")], right: [m("WarningsIssued", "api", "Sum", "warnings")], width: 12 }),
+        new cw.GraphWidget({ title: "Scenario runs", left: [machine.metricSucceeded({ label: "succeeded" }), machine.metricFailed({ label: "failed" })], right: [workerFn.metricDuration({ statistic: "p95", label: "worker p95 ms" })], width: 12 }),
+      );
 
-    new CfnOutput(this, "SiteUrl", { value: `https://${dist.distributionDomainName}` });
+    }
+
+    new CfnOutput(this, "SiteUrl", { value: `https://${siteHost}` });
     new CfnOutput(this, "ApiDirectUrl", { value: httpApi.apiEndpoint });
-    new CfnOutput(this, "DashboardUrl", { value: `https://${Aws.REGION}.console.aws.amazon.com/cloudwatch/home?region=${Aws.REGION}#dashboards:name=FogMesh` });
+    if (this.node.tryGetContext("cloudwatch") !== "off") new CfnOutput(this, "DashboardUrl", { value: `https://${Aws.REGION}.console.aws.amazon.com/cloudwatch/home?region=${Aws.REGION}#dashboards:name=FogMesh` });
     new CfnOutput(this, "TableName", { value: table.tableName });
     new CfnOutput(this, "QueueUrl", { value: queue.queueUrl });
     new CfnOutput(this, "FeedsFunctionName", { value: feedsFn.functionName });

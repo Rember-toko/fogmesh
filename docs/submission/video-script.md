@@ -1,13 +1,13 @@
 # FogMesh demo video: shot-by-shot script (target 2:45, hard limit under 3:00)
 
 **Rules for the recording**
-- Record the **deployed** CloudFront site, not local mode. Judges must see AWS running.
+- Record the **deployed** site (the API Gateway URL in the README), not local mode. Judges must see AWS running.
 - Screen at 1920×1080 with browser zoom at 110%. Hide bookmarks and notifications.
 - Open these tabs in this order before you start:
   1. Drive page on a phone-sized window, or Chrome DevTools device mode on a Pixel 7.
   2. Operations page.
   3. Scenarios page.
-  4. AWS console: CloudWatch dashboard `FogMesh`.
+  4. AWS console: CloudWatch dashboard `FogMesh` if enabled, otherwise Lambda → FuseFn → Monitor.
   5. AWS console: Step Functions execution list.
   6. AWS console: DynamoDB table `FogMesh`, explore items.
 - **2 minutes before recording:** press **Reset** in the Demo card. Start one scenario run (20 seeds × 4 fleets) so that a finished execution exists for shot 7.
@@ -22,7 +22,7 @@
 | 4 | 1:05–1:35 | Switch to the phone-sized **Drive** window. The banner reads **Dense fog ahead** with the distance and advice ("Slow down well before you reach it", "Low-beam headlights…"), read aloud. Tap **Fog**: a toast shows "On the shared map in 0.8 s · thank you". The route card shows **NH-19 recommended** under Safety first; flip to **Health first** and the ranking changes. | "This is what the driver gets: a spoken warning with advice that depends on the hazard. One tap reports fog, and the app shows how long the report took to reach the map. Routing weighs both hazards: Safety first avoids the fog bank; Health first minimises smog exposure." |
 | 5 | 1:35–1:50 | Back on Operations: toggle **Simulated** off. The demo fog disappears and only REAL and ENV remain. Toggle it back on. | "Honesty is built in. Every record is real, simulated or environmental, and you can filter by each. Nothing simulated is passed off as real." |
 | 6 | 1:50–2:20 | **Scenarios** page. Show the knobs, then the three charts: detection rate (blue bars at 80–97% against grey 0% for the baseline; the big number on each card is the 40-car result), unwarned minutes and map error falling with fleet size. Press play on the replay and flip **FogMesh map ↔ Synthetic truth**. | "But does it help? The scenario engine runs hundreds of synthetic nights in parallel, with the same fusion code. With 40 cars, FogMesh caught 97% of fog banks, after 15 minutes on average. The weather model alone caught none, because by design these banks are too small for it. Unwarned high-speed minutes in fog fall six-fold. These are simulated results, and the screen says so." |
-| 7 | 2:20–2:40 | AWS console, three quick cuts of about 6 s each: the Step Functions execution graph (Map state, all green); the CloudWatch dashboard (ingest-to-fused latency, warnings issued, feed health); DynamoDB items (`CELL#live` cells and a `VEH` item with its TTL). | "It all runs on AWS in Mumbai. Step Functions fans out the scenario runs; CloudWatch tracks ingest-to-map latency and feed health; DynamoDB holds the live twin, with short TTLs so we never store anyone's trip." |
+| 7 | 2:20–2:40 | AWS console, three quick cuts of about 6 s each: the Step Functions execution graph (Map state, all green); the CloudWatch dashboard if enabled (ingest-to-fused latency, warnings issued, feed health), otherwise the fuse Lambda's Monitor tab or log group; DynamoDB items (`CELL#live` cells and a `VEH` item with its TTL). | "It all runs on AWS in Mumbai. Step Functions fans out the scenario runs; CloudWatch tracks ingest-to-map latency and feed health; DynamoDB holds the live twin, with short TTLs so we never store anyone's trip." |
 | 8 | 2:40–2:50 | Architecture diagram from the README, then the end card: repo URL, "Built with AWS CDK · Open-Meteo CC BY 4.0 · Amazon Location Service". | "FogMesh: crowd-sensed fog and smog warnings, built serverless on AWS. Thanks for watching." |
 
 **Word count check:** the voice-over is about 330 words, about 2:20 at 140 words a minute, which leaves room for pauses.

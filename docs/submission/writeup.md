@@ -1,7 +1,7 @@
 # FogMesh: writeup
 
 > Paste-ready text for the submission form. Fill in the `<…>` links after deploying and uploading.
-> Live site: `<CloudFront URL>` · Video: `<YouTube URL>` · Repo: `<GitHub URL>`
+> Live site: https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com · Video: `<YouTube URL>` · Repo: `<GitHub URL>`
 
 ## Problem
 - Every winter, the Delhi–Agra corridor gets two hazards that look alike from the driver's seat:
@@ -52,10 +52,10 @@ Everything runs serverless in `ap-south-1` (Mumbai) and is deployed with one AWS
 | Compute | **AWS Lambda** (Node 22, arm64) | API, fusion consumer, feed puller, scenario workers, demo pump |
 | Live twin state | **Amazon DynamoDB** (single table, TTL) | Per-cell evidence with optimistic concurrency; TTLs enforce privacy |
 | Scheduled weather and air-quality pulls | **Amazon EventBridge Scheduler** | Every 15 minutes, within Open-Meteo's limits |
-| Scenario fan-out | **AWS Step Functions** (Map, concurrency 5) | Visible, retryable parallel simulation with a failure path |
+| Scenario fan-out | **AWS Step Functions** (Map, concurrency 3) | Visible, retryable parallel simulation with a failure path |
 | Routes and basemap | **Amazon Location Service** | Real alternative routes Delhi → Agra; map tiles through an API key restricted to our domain |
-| Hosting and results | **Amazon S3** + **Amazon CloudFront** (OAC) | One domain for the PWA, `/api/*` with a 2-second edge cache, and `/results/*` |
-| Observability | **Amazon CloudWatch** (EMF metrics, dashboard, alarms) + **AWS X-Ray** | Ingest-to-fused latency, warnings issued, feed health, DLQ depth |
+| Hosting and results | **Amazon API Gateway** + **AWS Lambda** + **Amazon S3** | One HTTPS domain: `/api/*` to the API, every other path to a static Lambda that gzips the PWA and `/results/*` from a private bucket (CloudFront is an optional switch) |
+| Observability | **Amazon CloudWatch** (Logs, EMF metrics; dashboard and alarms when enabled) + **AWS X-Ray** | Ingest-to-fused latency, warnings issued, feed health, DLQ depth |
 | Cost guard | **AWS Budgets** | $40 monthly budget with email alerts |
 
 ## Honesty and privacy

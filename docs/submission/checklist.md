@@ -1,15 +1,15 @@
 # Pre-submit checklist (deadline Sun 20 Dec 2026, 23:59 IST; aim for 20:00)
 
 ## Deploy and verify (AWS)
-- [ ] The account is activated: `aws lambda list-functions` works, and so do CloudFront and SSM.
-- [ ] `npx cdk bootstrap aws://<account>/ap-south-1`, then `bash scripts/deploy.sh`, finishes and prints SiteUrl.
+- [x] `bash scripts/deploy.sh` finishes and prints SiteUrl (https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com). No bootstrap, CloudFront or SSM needed.
+- [ ] Optional, once CloudWatch is enabled on the account (`aws cloudwatch describe-alarms` works): re-run `bash scripts/deploy.sh` to add the alarms and the `FogMesh` dashboard.
 - [ ] Open SiteUrl on a phone. The Amazon Location basemap loads, not the plain dark fallback.
 - [ ] Ops → Env feed shows **OK**, updated within 15 minutes.
 - [ ] Drive → tap **Fog** → the toast shows "On the shared map in … s" → the cell appears on Ops.
 - [ ] Ops → **Run demo** → fog near km 72 within about 30 s, and SIM warnings appear in the feed.
 - [ ] Scenarios → run 20 seeds × 4 fleets → SUCCEEDED, and the charts plus replay load from `/results/…`.
-- [ ] CloudWatch dashboard `FogMesh` shows data. No alarms are in ALARM except feed alarms waiting for their first data.
-- [ ] `npx tsx scripts/loadtest.mts <SiteUrl> --users 20 --seconds 60`, then paste the table into the README under "Benchmarks", then `POST /api/demo/reset`.
+- [ ] If the dashboard was added: it shows data, and no alarms are in ALARM except feed alarms waiting for their first data.
+- [x] Load test run against the deployed stack; table in the README under "Benchmarks". Run `POST /api/demo/reset` before recording.
 - [ ] Check spend in Billing and the budget email. The expected total is a few dollars at most.
 
 ## Repo
@@ -22,7 +22,7 @@
 
 ## Video and writeup
 - [ ] Recorded from the deployed site, following `docs/submission/video-script.md`. Under 3:00.
-- [ ] AWS console visible in the video: Step Functions, CloudWatch and DynamoDB.
+- [ ] AWS console visible in the video: Step Functions, DynamoDB, and CloudWatch (dashboard if enabled, otherwise Lambda → Monitor or the fuse function's log group).
 - [ ] YouTube **Unlisted**, and checked in a signed-out private window.
 - [ ] Writeup pasted from `docs/submission/writeup.md`, with links filled in.
 - [ ] No real-world statistic without a primary source. The writeup currently has none, so keep it that way.

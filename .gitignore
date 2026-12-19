@@ -7,3 +7,4 @@ cdk.out/
 .env.*
 web/public/config.json
 .DS_Store
+cdk-outputs.json

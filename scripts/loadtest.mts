@@ -1,6 +1,6 @@
 // Load and latency benchmark for a FogMesh deployment (or local mode).
 //   npx tsx scripts/loadtest.mts http://localhost:8787 --users 20 --seconds 60
-//   npx tsx scripts/loadtest.mts https://<cloudfront-domain> --users 20 --seconds 60
+//   npx tsx scripts/loadtest.mts <SiteUrl> --users 20 --seconds 60
 // Each virtual user acts like a phone on the Yamuna Expressway: position every 3 s, hazards every 5 s and
 // now and then a report. Everything it sends is tagged source=sim, with vehicle ids "load-*", so it never pollutes REAL data.
 // Afterwards it measures tap-to-map: how long until a report is visible in GET /api/hazards.
@@ -95,6 +95,6 @@ for (const name of [...new Set(samples.map((s) => s.route))]) {
 console.log("\nTap-to-map (report accepted → cell shows fog in GET /api/hazards), 10 probes:");
 const t2m = await tapToMap(10);
 console.log(t2m.length
-  ? `  seen ${t2m.length}/10 · p50 ${pct(t2m, 50).toFixed(0)} ms · max ${Math.max(...t2m).toFixed(0)} ms (includes polling every 250 ms and the API's 2 s edge cache when behind CloudFront)`
+  ? `  seen ${t2m.length}/10 · p50 ${pct(t2m, 50).toFixed(0)} ms · max ${Math.max(...t2m).toFixed(0)} ms (includes polling every 250 ms)`
   : "  no report became visible within 15 s");
 console.log("\nClean up afterwards with POST /api/demo/reset (clears SIM evidence only).");

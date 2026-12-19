@@ -11,7 +11,7 @@ weather and air-quality feeds into a shared H3 hazard map with confidence scores
 warnings for the next 12 km and routes scored for **Safety first** or **Health first**. A scenario engine replays
 synthetic nights across many random seeds to compare *with* vs *without* FogMesh.
 
-> Live: `https://<your-cloudfront-domain>` · Demo video: `<YouTube link>`
+> Live: https://u3z5npjnab.execute-api.ap-south-1.amazonaws.com · Demo video: `<YouTube link>`
 
 ## What you can do
 | Screen | For | What it shows |
@@ -28,10 +28,9 @@ flowchart LR
     PWA[Driver PWA]
     OPS[Ops dashboard]
   end
-  CF[CloudFront] --> S3[(S3: web app + results)]
-  PWA & OPS --> CF
-  CF -- /api/* --> APIGW[API Gateway HTTP API]
-  APIGW --> API[Lambda: api]
+  PWA & OPS --> APIGW[API Gateway HTTP API]
+  APIGW -- /api/* --> API[Lambda: api]
+  APIGW -- everything else --> STATIC[Lambda: static, gzip] --> S3[(S3: web app + results, private)]
   API -- observations --> SQS[[SQS + DLQ]]
   SQS --> FUSE[Lambda: fuse]
   FUSE --> DDB[(DynamoDB single table, TTL)]
@@ -44,20 +43,21 @@ flowchart LR
   API -- async --> DEMO[Lambda: demo pump] --> SQS
   LOC[Amazon Location Service] -. map tiles .-> PWA & OPS
   LOC -. routes, fetched once .-> REPO[(data/routes_raw.json)]
-  CW[CloudWatch dashboard, alarms, X-Ray] -.- API & FUSE & FEEDS & SFN
+  CW[CloudWatch Logs + EMF metrics, X-Ray] -.- API & FUSE & FEEDS & SFN
 ```
 
 | AWS service | Why it's here | Rejected alternative |
 |---|---|---|
-| CloudFront + S3 (OAC) | One HTTPS origin for the app, `/api/*` and `/results/*`, so no CORS; 2–5 s edge caching on hazard reads | Amplify Hosting (fine, but one more moving part) |
-| API Gateway HTTP API | Cheapest managed HTTPS front door; stage throttling (50 rps, burst 100) as a cost cap | REST API (more features we don't need), WebSocket (polling at 3 s is enough for the demo) |
+| API Gateway HTTP API | The single HTTPS front door: `/api/*` to the API Lambda, every other path to a small static Lambda that gzips files from a private S3 bucket. One origin, so no CORS. Stage throttling (50 rps, burst 100) doubles as a cost cap | REST API (more features we don't need), WebSocket (polling at 3 s is enough for the demo) |
+| S3 (private) | Web app build and scenario results (`/results/*`, 14-day lifecycle) | public website bucket (no HTTPS) |
+| CloudFront (optional, `EDGE=cloudfront`) | The same layout with edge caching, for accounts where CloudFront is enabled. Ours was still awaiting activation, so the deployed demo uses the API Gateway front door | – |
 | SQS + DLQ | Decouples ingest from fusion; absorbs bursts; partial-batch retries | Kinesis (overkill, hourly shard cost) |
 | Lambda (Node 22, arm64) | All compute is bursty and short | ECS/Fargate (always-on cost) |
 | DynamoDB on-demand + TTL | Key-value per H3 cell; TTL deletes positions after 10 min and evidence after 6 h | RDS/Aurora (always-on cost), Timestream |
 | EventBridge Scheduler | 15-min feed pulls with retries | cron on a server |
 | Step Functions (Map) | Parallel fan-out of seeds × fleet sizes, retries, a visible execution graph | one big Lambda (timeouts, no parallelism) |
 | Amazon Location Service | Map tiles (API key restricted to our domain) and real route alternatives (Routes v2) | third-party map vendors (not allowed) |
-| CloudWatch + X-Ray | p50/p95 ingest→fused latency (EMF metrics), queue depth, alarms, traces | – |
+| CloudWatch + X-Ray | Logs with EMF metrics (p50/p95 ingest→fused latency, warnings, feed health), traces. Alarms and the `FogMesh` dashboard are deployed automatically once the account's CloudWatch API is enabled | – |
 | AWS Budgets | $40/month budget with 25/50/80/100 % alerts | – |
 | *Not used:* SageMaker, Rekognition, Kinesis, WAF, Cognito (yet) | Not needed for the core loop; avoided cost and setup time | |
 
@@ -113,13 +113,13 @@ flowchart LR
 - Observations are deleted after 6 hours (cell evidence) or 1 hour (activity log).
 
 ## Run it
-**Prerequisites:** Node 22+, AWS CLI v2 signed in (`aws login`), and an account bootstrapped for CDK in `ap-south-1`.
+**Prerequisites:** Node 22+ and AWS CLI v2 signed in (`aws login`). No `cdk bootstrap` is needed: the stack uses CDK's `CliCredentialsStackSynthesizer`, and `deploy.sh` creates a private asset bucket on first run (so it also works on new accounts where SSM is not yet enabled).
 
 ```bash
 npm install
 npm test                      # fusion, routing, warnings, simulator (vitest)
-npx cdk bootstrap -a "npx tsx infra/bin/app.ts" aws://<account>/ap-south-1   # once
 bash scripts/deploy.sh        # build web → cdk deploy → prime feed → print URLs
+EDGE=cloudfront bash scripts/deploy.sh   # optional: CloudFront in front, if enabled on the account
 ```
 
 ### Local mode (no AWS account needed)
@@ -130,7 +130,7 @@ FOGMESH_URL=http://localhost:8787 npm run dev -w web     # UI on http://localhos
 - The real Lambda handlers run unchanged. Only the AWS services are swapped for in-process stand-ins (`backend/local/fakes.ts`):
   - **DynamoDB:** in-memory, with the same keys, TTLs and conditional writes.
   - **SQS:** drained into the fuse handler in batches of 25.
-  - **Step Functions:** Map with concurrency 5, then aggregate.
+  - **Step Functions:** Map with concurrency 3, then aggregate.
   - **Lambda async invoke:** runs the demo pump.
   - **S3:** results kept in memory.
 - Open-Meteo is still called for real. Set `FOGMESH_OFFLINE=1` to skip it.
@@ -138,13 +138,23 @@ FOGMESH_URL=http://localhost:8787 npm run dev -w web     # UI on http://localhos
 
 ### Load and latency benchmark
 ```bash
-npx tsx scripts/loadtest.mts https://<cloudfront-domain> --users 20 --seconds 60
+npx tsx scripts/loadtest.mts <SiteUrl> --users 20 --seconds 60
 ```
 - Each virtual user is a phone on the Yamuna Expressway: position every 3 s, hazards every 6 s and a report now and then. All traffic is tagged `source=sim`.
 - The report gives p50, p95 and p99 per route, then **tap-to-map**: the time from a report being accepted to its cell showing fog in `GET /api/hazards`.
 - Clean up afterwards with `POST /api/demo/reset`.
 
-- **Local UI against the deployed API:** `FOGMESH_URL=https://<cloudfront-domain> npm run dev -w web`.
+**Benchmarks** (deployed stack in `ap-south-1`, 19 Dec 2026, client in India, 20 users × 30 s, all traffic `source=sim`):
+
+| Route | Requests | Errors | p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| POST /api/position | 183 | 0 | 136 ms | 240 ms | 355 ms |
+| GET /api/hazards | 100 | 0 | 120 ms | 357 ms | 556 ms |
+| POST /api/observations | 40 | 0 | 84 ms | 162 ms | 264 ms |
+
+Tap-to-map (report accepted → visible in `GET /api/hazards`, through SQS → fuse Lambda → DynamoDB): **10/10, p50 216 ms, max 278 ms**. Client-measured round trips, so they include network time.
+
+- **Local UI against the deployed API:** `FOGMESH_URL=<SiteUrl> npm run dev -w web`.
 - **Regenerate data:**
   - `bash scripts/fetch-routes.sh` refetches the routes from Amazon Location.
   - `node scripts/build-corridor.mjs` rebuilds the H3 corridor.
@@ -157,7 +167,7 @@ backend/src/model.ts      fusion, decay, confidence, hazard rules (pure)
 backend/src/corridor.ts   corridor geometry + route scoring
 backend/src/warnings.ts   hazard-specific warnings ahead of a driver
 backend/src/sim.ts        scenario engine + aggregation
-backend/src/handlers/     Lambda entry points (api, fuse, feeds, scenario, demo)
+backend/src/handlers/     Lambda entry points (api, fuse, feeds, scenario, demo, static)
 backend/local/            local mode: same handlers, in-process AWS stand-ins
 infra/                    AWS CDK (TypeScript) stack
 web/                      React + MapLibre + deck.gl PWA
