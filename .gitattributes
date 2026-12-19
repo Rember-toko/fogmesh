@@ -1,0 +1,7 @@
+# One line-ending style for the whole repo (LF), whatever editor or OS made the change.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.onnx binary
+*.ico binary
