@@ -18,3 +18,9 @@ ml/pothole/out/
 
 # Cloudflare local state
 .wrangler/
+.scratch/
+
+# never commit: local credentials and private reference images
+Kraggle api.txt
+*api*.txt
+WhatsApp Image*

@@ -6,7 +6,7 @@ import { SourceTag, ErrorBox, Segmented, Switch, Spinner } from "../components/u
 import { Icon } from "../components/Icon";
 import { api, post } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { decodeCells, HazardCell, TYPE_LABEL } from "../lib/data";
+import { decodeCells, fetchHazards, HazardCell, TYPE_LABEL } from "../lib/data";
 import { useRegion, routeById, routesOf, tripOf } from "../lib/region";
 
 interface Warning { hazardType: "fog" | "smog" | "mixed"; level: string; severity: number; confidence: number; distanceKm: number; title: string; advice: string[]; speak: string; pm25: number | null; sources: string[] }
@@ -131,7 +131,7 @@ export default function Drive() {
     return () => clearTimeout(id);
   }, [warnings, speed]);
 
-  const hazards = usePoll(async () => decodeCells((await api<{ cells: any[] }>(`/hazards?region=${region.id}`)).cells), 4000, [region.id]);
+  const hazards = usePoll(async () => (await fetchHazards(region.id)).cells, 4000, [region.id]);
   const routes = usePoll(async () => {
     const r = await api<{ recommended: string; routes: RouteScore[]; trip: string; region: string }>(`/routes?region=${region.id}&trip=${trip.id}&profile=${profile}`);
     return r.region === region.id && r.trip === trip.id ? r : null; // drop a late answer for another trip
@@ -147,7 +147,7 @@ export default function Drive() {
       // Measure: tap -> visible on the shared hazard map
       for (let i = 0; i < 20; i++) {
         await new Promise((res) => setTimeout(res, 500));
-        const h = decodeCells((await api<{ cells: any[] }>("/hazards?sim=0&env=0")).cells);
+        const h = decodeCells((await api<{ cells: any[] }>(`/hazards?region=${region.id}&layer=live&sim=0&env=0`)).cells);
         if (h.find((c) => c.cell === cell && c.sources.includes("real"))) {
           setToast(`On the shared map in ${((performance.now() - t0) / 1000).toFixed(1)} s · thank you`);
           hazards.refresh();

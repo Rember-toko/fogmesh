@@ -1,4 +1,5 @@
 import { ALL_ROUTES, ALL_SAMPLE_POINTS, REGIONS } from "./region";
+import { api } from "./api";
 export type { RouteDef } from "./region";
 
 export type HazardType = "unknown" | "clear" | "haze" | "fog" | "smog" | "mixed";
@@ -51,4 +52,25 @@ export function fmtAgo(t: number) {
   if (s < 60) return `${s}s ago`;
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   return `${Math.round(s / 3600)} h ago`;
+}
+
+/** The hazard map for a region, fetched as two layers and merged: the base (weather/air prior for every hex, almost
+ *  always answered "304 Not Modified" because it changes only when the feed runs) and the live layer (only hexes with
+ *  crowd or camera evidence). Live cells replace base cells. `qs` adds source filters such as "real=1&sim=0". */
+const lastMerge = new Map<string, { base: unknown; live: unknown; out: { cells: HazardCell[]; env: any[]; now: number } }>();
+export async function fetchHazards(region: string, qs = "") {
+  const extra = qs ? `&${qs}` : "";
+  const [base, live] = await Promise.all([
+    api<{ cells: any[]; env: any[] }>(`/hazards?region=${region}&layer=base${extra}`),
+    api<{ cells: any[]; now: number; layer?: string }>(`/hazards?region=${region}&layer=live${extra}`),
+  ]);
+  // Both layers unchanged (304s return the same objects): return the same result, so callers can tell nothing changed.
+  const key = `${region}?${qs}`, prev = lastMerge.get(key);
+  if (prev && prev.base === base && prev.live === live) return prev.out;
+  const m = new Map<string, HazardCell>();
+  for (const c of decodeCells(base.cells)) m.set(c.cell, c);
+  if (live.layer === "live") for (const c of decodeCells(live.cells)) m.set(c.cell, c); // older API: both are full maps
+  const out = { cells: [...m.values()].filter((c) => c.type !== "unknown"), env: base.env, now: live.now };
+  lastMerge.set(key, { base, live, out });
+  return out;
 }

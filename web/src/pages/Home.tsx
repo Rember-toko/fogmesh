@@ -1,14 +1,14 @@
 import { Link } from "react-router-dom";
 import { usePoll } from "../lib/usePoll";
 import { api } from "../lib/api";
-import { decodeCells } from "../lib/data";
+import { fetchHazards } from "../lib/data";
 import { Icon } from "../components/Icon";
 import { useRegion } from "../lib/region";
 
 export default function Home() {
   const region = useRegion();
   const city = region.id === "bangalore";
-  const h = usePoll(async () => decodeCells((await api<{ cells: any[] }>(`/hazards?region=${region.id}`)).cells), 15000, [region.id]);
+  const h = usePoll(async () => (await fetchHazards(region.id)).cells, 15000, [region.id]);
   const fog = h.data?.filter((c) => c.type === "fog" || c.type === "mixed").length ?? null;
   const smog = h.data?.filter((c) => c.type === "smog" || c.type === "mixed").length ?? null;
   return (

@@ -63,7 +63,7 @@ export class Twin extends DurableObject {
       await this.drain();
       // Writes are committed before the client hears "accepted"; reads only touch TTL'd caches, so they can wait.
       if (body !== undefined) await this.persist(); else this.schedulePersist();
-      return new Response(out.body ?? "", { status: out.statusCode, headers: out.headers ?? {} });
+      return new Response(out.statusCode === 304 ? null : out.body ?? "", { status: out.statusCode, headers: out.headers ?? {} });
     } catch (e) {
       console.error("twin error", e);
       return Response.json({ error: "internal error" }, { status: 500 });

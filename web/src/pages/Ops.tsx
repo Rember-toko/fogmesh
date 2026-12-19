@@ -3,9 +3,9 @@ import { MapView } from "../components/MapView";
 import { hazardLayer, routesLayer, samplePointsLayer, vehiclesLayer, roadHazardsLayer, ColorMode } from "../components/layers";
 import { SourceTag, Spinner, Empty, ErrorBox, Stat, Segmented } from "../components/ui";
 import { Icon } from "../components/Icon";
-import { api, post, latencies, p50 } from "../lib/api";
+import { api, post, latencies, p50, netStats } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { decodeCells, HazardCell, TYPE_LABEL, severityLevel, fmtAgo, TYPE_COLORS, severityColor } from "../lib/data";
+import { fetchHazards, HazardCell, TYPE_LABEL, severityLevel, fmtAgo, TYPE_COLORS, severityColor } from "../lib/data";
 import { useRegion, routeById } from "../lib/region";
 
 type Src = "real" | "sim" | "env";
@@ -19,12 +19,9 @@ export default function Ops() {
   const [mode, setMode] = useState<ColorMode>("severity");
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
   const [demoMsg, setDemoMsg] = useState<string | null>(null);
-  const qs = `region=${region.id}&real=${+src.real}&sim=${+src.sim}&env=${+src.env}`;
+  const qs = `real=${+src.real}&sim=${+src.sim}&env=${+src.env}`;
 
-  const hazards = usePoll(async () => {
-    const r = await api<{ cells: any[]; env: any[]; now: number }>(`/hazards?${qs}`);
-    return { cells: decodeCells(r.cells), env: r.env, now: r.now };
-  }, 3000, [qs]);
+  const hazards = usePoll(() => fetchHazards(region.id, qs), 3000, [qs, region.id]);
   const vehicles = usePoll(() => api<{ vehicles: any[] }>("/vehicles"), 3000);
   const feed = usePoll(() => api<{ warnings: any[]; observations: any[] }>("/feed"), 4000);
   const health = usePoll(() => api<any>("/health"), 10000);
@@ -81,6 +78,7 @@ export default function Ops() {
   const apiP50 = p50(latencies);
   const feedOk = health.data?.feed?.ok;
   const queue = health.data?.queue;
+  const cache = health.data?.cache as { snapshotHits: number; snapshotMisses: number } | undefined;
 
   return (
     <div className="ops">
@@ -123,6 +121,15 @@ export default function Ops() {
               <Stat label="API p50" value={apiP50 == null ? "–" : `${Math.round(apiP50)}`} sub="ms, this browser" />
             </div>
           )}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>Efficiency</h2><span className="secondary">this browser + API</span></div>
+          <div className="stats">
+            <Stat label="Unchanged polls" value={netStats.requests ? `${Math.round((100 * netStats.notModified) / netStats.requests)}%` : "–"} sub="answered 304, no body" tone="ok" />
+            <Stat label="Data saved" value={netStats.savedBytes ? `${(netStats.savedBytes / 1048576).toFixed(1)} MB` : "–"} sub={`${(netStats.bytes / 1048576).toFixed(1)} MB downloaded`} />
+            <Stat label="Shared reads" value={cache && cache.snapshotHits + cache.snapshotMisses ? `${Math.round((100 * cache.snapshotHits) / (cache.snapshotHits + cache.snapshotMisses))}%` : "–"} sub="served from a 1 s snapshot" />
+          </div>
         </section>
 
         <section className="card">

@@ -75,6 +75,7 @@ http.createServer(async (req, res) => {
     const out: any = await api({
       rawPath: url.pathname,
       queryStringParameters: Object.fromEntries(url.searchParams),
+      headers: req.headers as Record<string, string>,
       body: chunks.length ? Buffer.concat(chunks).toString() : undefined,
       isBase64Encoded: false,
       requestContext: { http: { method: req.method ?? "GET" } },

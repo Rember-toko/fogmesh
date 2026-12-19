@@ -21,7 +21,8 @@
 - [ ] If used: say so in the writeup. The rules require AWS hosting, so the AWS URL stays the primary link.
 
 ## Repo
-- [ ] Commit author is your real names or GitHub noreply emails, not the placeholder "FogMesh Team".
+- [x] Commits authored as Varun Ganekal (GitHub noreply); local build and testing credited to @salmanzaheerabdics23-wq (README Team section and a Co-authored-by trailer).
+- [ ] Each teammate makes at least one commit from their own GitHub account (the rules ask for visible teamwork). Add the third teammate to the README Team table.
 - [ ] Every commit is dated 17–20 Dec 2026. Check with `git log --format='%ad %an %s'`.
 - [ ] README: live URL, video link and benchmark table filled in. Remove the "pending" notes.
 - [ ] `git grep -n -i "secret\|password\|AKIA"` finds nothing. `web/public/config.json` is not committed.

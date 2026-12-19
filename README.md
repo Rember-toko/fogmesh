@@ -248,6 +248,19 @@ scripts/                  data prep, precompute, deploy, load test
 
 Submission material: [writeup](docs/submission/writeup.md), [video script](docs/submission/video-script.md), [checklist](docs/submission/checklist.md).
 
+## Efficiency
+The live city map stays live while moving about 99% less data than naive polling (39.8 KB instead of 2,982 KB for 20
+polls during the Bengaluru demo). It does this with a two-layer map (static weather prior and live crowd layer),
+conditional GETs whose ETag ignores the clock, gzip, a shared one-second DynamoDB snapshot per warm Lambda, adaptive
+polling, and a Bedrock advisory cached per *situation* rather than per user. Details, numbers and the benchmark script
+are in [docs/EFFICIENCY.md](docs/EFFICIENCY.md). The runbook and deployment log are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+## Team
+| Member | GitHub | Role |
+|---|---|---|
+| Varun Ganekal | [@Rember-toko](https://github.com/Rember-toko) | Idea, architecture, AWS deployment (account, CDK stack, Amplify, Location, Bedrock), data and route sourcing, product and UI decisions, writeup and demo |
+| Salman Zaheer | [@salmanzaheerabdics23-wq](https://github.com/salmanzaheerabdics23-wq) | Local build and testing: running the full stack locally (`npm run local` plus the web app), checking the Bengaluru and Delhi–Agra flows end to end before anything was pushed |
+
 ## How we built it
 We built and tested everything locally first (`npm run local` runs every Lambda handler against in-memory stand-ins),
 then deployed to AWS and pushed to this repository only what worked end to end. AI coding assistants were used during

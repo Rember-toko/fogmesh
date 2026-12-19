@@ -7,7 +7,7 @@ import { Icon } from "../components/Icon";
 import { Segmented, ErrorBox, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
-import { decodeCells, fmtAgo, HazardCell, TYPE_LABEL } from "../lib/data";
+import { fetchHazards, fmtAgo, HazardCell, TYPE_LABEL } from "../lib/data";
 import { useRegion, routesOf, viewFor } from "../lib/region";
 
 type Profile = "safety" | "health";
@@ -41,7 +41,7 @@ export default function Optimiser() {
 
   const opt = usePoll(() => api<Opt>(`/optimise?${qs}`), 30_000, [qs]);
   const adv = usePoll(() => api<Advisory>(`/advisory?${qs}`), 60_000, [qs]);
-  const hazards = usePoll(async () => decodeCells((await api<{ cells: any[] }>(`/hazards?region=${region.id}`)).cells), 30_000, [region.id]);
+  const hazards = usePoll(async () => (await fetchHazards(region.id)).cells, 30_000, [region.id]);
   const road = usePoll(() => api<{ hazards: any[] }>("/road-hazards"), 30_000);
   // Ignore a late answer for a previous trip / profile / city.
   const o = opt.data && opt.data.region === region.id && opt.data.trip === trip.id && opt.data.profile === profile ? opt.data : null;

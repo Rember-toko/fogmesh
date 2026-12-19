@@ -16,7 +16,8 @@ export function hazardLayer(cells: HazardCell[], mode: ColorMode, id = "hazards"
     pickable: true,
     getFillColor: (d) => {
       const c = mode === "type" ? TYPE_COLORS[d.type] : severityColor(d.severity);
-      const a = d.type === "clear" ? 40 + d.confidence * 60 : 60 + d.confidence * 190;
+      // clear hexes stay a faint wash (a city has thousands of them); hazards carry the colour
+      const a = d.type === "clear" ? 14 + d.confidence * 26 : 70 + d.confidence * 180;
       return [c[0], c[1], c[2], Math.round(a)];
     },
     updateTriggers: { getFillColor: [mode] },

@@ -2,6 +2,7 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { Logger } from "@aws-lambda-powertools/logger";
 import { Metrics, MetricUnit } from "@aws-lambda-powertools/metrics";
 import { SQSClient, SendMessageBatchCommand, GetQueueAttributesCommand } from "@aws-sdk/client-sqs";
@@ -73,8 +74,26 @@ const regionParam = (q: Record<string, string | undefined> | undefined) => regio
 /** True when the caller filtered the evidence sources (real / sim / env). */
 const filtered = (q: Record<string, string | undefined>) => q.real != null || q.sim != null || q.env != null;
 
+// Micro-cache: one DynamoDB snapshot of evidence + env per warm Lambda per second, shared by every endpoint and
+// every client polling in that second (hazards, routes, optimiser, advisory, positions). Adds at most 1 s of staleness.
+const SNAP_MS = Number(process.env.SNAPSHOT_MS ?? 1000);
+const readSnap = () => Promise.all([store.allEvidence(), store.allEnv()]);
+let snap: { t: number; p: ReturnType<typeof readSnap> } | null = null;
+export const snapStats = { hits: 0, misses: 0 };
+function snapshot() {
+  const now = Date.now();
+  if (snap && now - snap.t < SNAP_MS) { snapStats.hits++; return snap.p; }
+  snapStats.misses++;
+  const p = readSnap();
+  snap = { t: now, p };
+  p.catch(() => { if (snap?.p === p) snap = null; }); // never cache a failure
+  return p;
+}
+/** Drop the snapshot after a write from this instance, so its own reports show up at once. */
+export const invalidateSnapshot = () => { snap = null; };
+
 async function loadFused(q: Record<string, string | undefined> | undefined, region?: string) {
-  const [ev, env] = await Promise.all([store.allEvidence(), store.allEnv()]);
+  const [ev, env] = await snapshot();
   return fuseAll(ev, env, Date.now(), parseSources(q), region);
 }
 
@@ -102,6 +121,8 @@ const routes: [string, RegExp, Handler][] = [
       ok: true, now: Date.now(), region: process.env.AWS_REGION,
       feed: feed ? { ok: feed.ok, lastOk: feed.lastOk, lastError: feed.lastError, points: feed.points } : null,
       queue: { visible: +(q.Attributes?.ApproximateNumberOfMessages ?? 0), inFlight: +(q.Attributes?.ApproximateNumberOfMessagesNotVisible ?? 0) },
+      // shared-snapshot micro-cache on this warm instance: how many reads were served without touching DynamoDB
+      cache: { snapshotHits: snapStats.hits, snapshotMisses: snapStats.misses, windowMs: SNAP_MS },
     });
   }],
 
@@ -110,18 +131,27 @@ const routes: [string, RegExp, Handler][] = [
   }],
 
   ["GET", /^\/api\/hazards$/, async (e) => {
-    const reg = regionParam(e.queryStringParameters);
-    const fused = await loadFused(e.queryStringParameters, reg.id);
-    const env = await store.allEnv();
+    const q = e.queryStringParameters;
+    const reg = regionParam(q);
+    const [ev, env] = await snapshot();
     const mine = new Set(reg.samplePoints);
-    const cells = [...fused.values()].filter((f) => f.hazardType !== "unknown").map(toWire);
+    // Two-layer map (?layer=base|live): the base is the weather/air prior for every hex and only changes when the feed
+    // runs (every 30 min), so clients almost always get a 304 for it; the live layer is only the hexes that have crowd
+    // or camera evidence (tens, not thousands), re-sent every poll. Client: live cells replace base cells.
+    // No layer = both merged (the original response, kept for old clients and tools).
+    const layer = q?.layer === "base" || q?.layer === "live" ? q.layer : null;
+    const now = Date.now();
+    const fused = layer === "base" ? fuseAll(new Map(), env, now, parseSources(q), reg.id) : fuseAll(ev, env, now, parseSources(q), reg.id);
+    let list = [...fused.values()];
+    if (layer === "live") list = list.filter((f) => ev.has(f.cell));
+    const cells = list.filter((f) => layer === "live" || f.hazardType !== "unknown").map(toWire);
     return json(200, {
-      now: Date.now(), mode: "live",
+      now, mode: "live", layer: layer ?? "all",
       fields: ["cell", "severity", "confidence", "type", "visibilityIdx", "pm25", "sourceMask", "envStale"],
       types: ["unknown", "clear", "haze", "fog", "smog", "mixed"],
       region: reg.id, h3Res: reg.h3Res,
       cells,
-      env: [...env.values()].filter((r) => mine.has(r.sp)).map((r) => ({ sp: r.sp, pm25: r.pm25, rh: r.rh, visM: r.visM, tempC: r.tempC, t: r.t, stale: !!r.stale })),
+      env: layer === "live" ? [] : [...env.values()].filter((r) => mine.has(r.sp)).map((r) => ({ sp: r.sp, pm25: r.pm25, rh: r.rh, visM: r.visM, tempC: r.tempC, t: r.t, stale: !!r.stale })),
     }, 2);
   }],
 
@@ -295,12 +325,29 @@ const routes: [string, RegExp, Handler][] = [
 /** Gzip large JSON bodies for clients that accept it (the city hazard map is ~150 KB raw, ~11 KB gzipped).
  *  On only where the host decodes base64 bodies (API Gateway): API_GZIP=on is set by the CDK stack. */
 export const handler = async (e: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
-  const out = await route(e);
+  if (e.requestContext.http.method !== "GET") invalidateSnapshot();
+  const out = await notModified(e, await route(e));
   if (process.env.API_GZIP !== "on" || typeof out !== "object" || out.isBase64Encoded || typeof out.body !== "string" || out.body.length < 2048) return out;
   const accept = e.headers?.["accept-encoding"] ?? e.headers?.["Accept-Encoding"] ?? "";
   if (!/\bgzip\b/.test(accept)) return out;
   return { ...out, isBase64Encoded: true, body: gzipSync(out.body).toString("base64"), headers: { ...out.headers, "content-encoding": "gzip", vary: "accept-encoding" } };
 };
+
+/** ETag + 304 for GET JSON. The tag ignores the response's own clock fields ("now", "generatedAt"), so a poll that
+ *  finds nothing new costs a ~200-byte 304 instead of the full payload (the city map is ~150 KB raw). */
+export function etagOf(body: string) {
+  return `W/"${createHash("sha1").update(body.replace(/"(now|generatedAt)":\d+/g, "")).digest("base64url").slice(0, 22)}"`;
+}
+function notModified(e: APIGatewayProxyEventV2, out: APIGatewayProxyResultV2): APIGatewayProxyResultV2 {
+  if (e.requestContext.http.method !== "GET" || typeof out !== "object" || out.statusCode !== 200 || typeof out.body !== "string") return out;
+  const tag = etagOf(out.body);
+  const inm = e.headers?.["if-none-match"] ?? e.headers?.["If-None-Match"];
+  if (inm && inm === tag) {
+    metrics.addMetric("NotModified", MetricUnit.Count, 1);
+    return { statusCode: 304, headers: { etag: tag, "cache-control": String(out.headers?.["cache-control"] ?? "no-store") } };
+  }
+  return { ...out, headers: { ...out.headers, etag: tag } };
+}
 
 async function route(e: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
   const method = e.requestContext.http.method;

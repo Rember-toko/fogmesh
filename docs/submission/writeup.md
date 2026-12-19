@@ -83,6 +83,20 @@ Everything runs serverless in `ap-south-1` (Mumbai) and is deployed with one AWS
   - Report logs expire after 1 hour, warnings after 2 hours and cell evidence after 6 hours.
   - No accounts and no personal data. The vehicle ID is a random ID generated on the device.
 
+## Efficiency (novelty)
+- **Two-layer hazard map:** a static weather prior plus a live crowd layer. Conditional GETs (ETag/304) ignore the
+  clock fields, the API gzips its JSON, a shared 1-second DynamoDB snapshot serves every warm Lambda, and clients poll
+  adaptively.
+- Measured on Bengaluru during the fog demo: 20 polls moved **39.8 KB instead of 2,982 KB (−98.7%)**.
+- The Bedrock advisory is cached per *situation*, not per user, so a thousand drivers in the same conditions cost one
+  model call.
+- Details: `docs/EFFICIENCY.md`.
+
+## Team
+- **Varun Ganekal** ([@Rember-toko](https://github.com/Rember-toko)): idea, architecture, AWS deployment, data and routes, UI decisions, writeup and video.
+- **Salman Zaheer** ([@salmanzaheerabdics23-wq](https://github.com/salmanzaheerabdics23-wq)): local build and testing of the full stack before anything was pushed.
+- We built and tested everything locally first, then deployed to AWS and pushed only what worked.
+
 ## AI tools used
 - **Claude Code** (Anthropic, model Claude Opus 5.5) helped with planning, code, tests, infrastructure and docs. We reviewed and ran everything it produced.
 - **OpenAI Codex CLI** gave a second-opinion code review.
