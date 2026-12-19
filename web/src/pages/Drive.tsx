@@ -95,7 +95,7 @@ export default function Drive() {
     let alive = true;
     const tick = async () => {
       try {
-        const r = await post<{ warnings: Warning[] }>("/position", { vehicleId, lat: pos.lat, lng: pos.lng, routeId, source: "real", speedKmh: speed });
+        const r = await post<{ warnings: Warning[] }>("/position", { vehicleId, lat: pos.lat, lng: pos.lng, routeId, source: posMode === "demo" ? "sim" : "real", speedKmh: speed }); // a demo-driven position is not a real vehicle
         if (!alive) return;
         setWarnings(r.warnings);
         setPosError(null);
@@ -113,7 +113,7 @@ export default function Drive() {
     tick();
     const id = setInterval(tick, 3000);
     return () => { alive = false; clearInterval(id); };
-  }, [pos.lat.toFixed(4), pos.lng.toFixed(4), routeId, voice]);
+  }, [pos.lat.toFixed(4), pos.lng.toFixed(4), routeId, voice, posMode]);
 
   // Warned drivers slow down in the simulated drive
   useEffect(() => {
@@ -161,7 +161,7 @@ export default function Drive() {
   const layers = [
     hazardLayer(nearby, "severity"),
     routesLayer(routeId, routes.data?.recommended),
-    vehiclesLayer([{ id: vehicleId, lat: pos.lat, lng: pos.lng, source: "real", warned: !!top }], "me"),
+    vehiclesLayer([{ id: vehicleId, lat: pos.lat, lng: pos.lng, source: posMode === "demo" ? "sim" : "real", warned: !!top }], "me"),
   ];
 
   const glyphFor = (t: string) => (t === "smog" ? "smog" : "fog");
