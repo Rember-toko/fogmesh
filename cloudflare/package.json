@@ -1,9 +1,0 @@
-{
-  "name": "fogmesh-cloudflare",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "deploy": "npm run build -w web --prefix .. && npx wrangler@4 deploy",
-    "tail": "npx wrangler@4 tail fogmesh"
-  }
-}

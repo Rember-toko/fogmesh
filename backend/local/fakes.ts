@@ -12,7 +12,7 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 type Item = Record<string, any>;
 const tables = new Map<string, Map<string, Item>>(); // pk -> sk -> item (one table is enough)
 const part = (pk: string) => tables.get(pk) ?? tables.set(pk, new Map()).get(pk)!;
-/** Partitions written since the last snapshot (used by the Cloudflare Durable Object to persist only what changed). */
+/** Partitions written since the last snapshot (lets a persistent host save only what changed). */
 export const dirty = new Set<string>();
 const touch = (pk: string) => { dirty.add(pk); return part(pk); };
 const alive = (it: Item | undefined) => (it && (typeof it.ttl !== "number" || it.ttl > Date.now() / 1000) ? it : undefined);

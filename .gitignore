@@ -16,8 +16,6 @@ access_token
 .dev.vars
 ml/pothole/out/
 
-# Cloudflare local state
-.wrangler/
 .scratch/
 
 # never commit: local credentials and private reference images

@@ -1,7 +1,7 @@
 // Plain-language driver advisory for one trip.
 // Amazon Bedrock (Claude Haiku, India inference profile, data stays in India) turns the optimiser's numbers into two
 // short sentences. It is given only computed facts and told not to add any; if Bedrock is unavailable (no access,
-// throttled, or a non-AWS host such as the Cloudflare backup), a rule-based sentence is returned and labelled as such.
+// throttled, or local mode), a rule-based sentence is returned and labelled as such.
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 import type { Optimisation, RouteMetrics } from "./optimiser.js";
 import type { RegionDef, TripDef, Profile } from "./corridor.js";
