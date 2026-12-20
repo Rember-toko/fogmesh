@@ -92,8 +92,8 @@ Full guide, including installing the PWA on a phone: [docs/INSTALL.md](docs/INST
 | Varun Ganekal | [@Rember-toko](https://github.com/Rember-toko) | Idea, architecture, AWS deployment, navigation and dashcam pipelines, ML, UI |
 | Salman Zaheer | [@salmanzaheerabdics23-wq](https://github.com/salmanzaheerabdics23-wq) | Local build and end-to-end testing of every flow before it was pushed |
 
-**AI tools used** (as the hackathon rules require): AI coding assistants, Claude Code and OpenAI Codex CLI, were used
-during development. We reviewed and ran everything.
+**AI tools used:** AI coding assistants were used during development, as the hackathon rules allow; see
+[CREDITS.md](CREDITS.md#ai-coding-tools). We reviewed and ran everything.
 
 **Third-party data and code:** Open-Meteo (CC BY 4.0), Amazon Location Service, OpenStreetMap (ODbL), Wikimedia Commons
 clips (CC0 / CC BY / CC BY-SA), MakeML potholes (DbCL 1.0), MWPD (CC0), DAWN (CC BY-NC 4.0, evaluation only), D-FINE
