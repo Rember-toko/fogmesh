@@ -9,7 +9,7 @@ visibility near Mathura will be 150 m in forty minutes. FogMesh does: it reads t
 the driver reaches it. Drivers' own reports override the forecast where they disagree, because a fog bank that formed
 ten minutes ago is something the car that just drove through it can see.
 
-> **Live on AWS:** https://main.d1rfgvkfz9rlof.amplifyapp.com · Demo video: `<YouTube link>`
+> **Live on AWS:** https://main.d1rfgvkfz9rlof.amplifyapp.com · Demo video: https://youtu.be/0TNC6o0jGkg
 > Built for AWS × WeMakeDevs Winter Hacks 2026 · Runs on Amplify, API Gateway, Lambda, DynamoDB, SQS, EventBridge,
 > Step Functions and Amazon Location Service.
 

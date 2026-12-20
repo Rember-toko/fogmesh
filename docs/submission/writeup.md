@@ -1,6 +1,6 @@
 # FogMesh: writeup
 
-> Live site (AWS Amplify Hosting): https://main.d1rfgvkfz9rlof.amplifyapp.com · Video: `<YouTube URL>` · Repo: https://github.com/Rember-toko/fogmesh
+> Live site (AWS Amplify Hosting): https://main.d1rfgvkfz9rlof.amplifyapp.com · Video: https://youtu.be/0TNC6o0jGkg · Repo: https://github.com/Rember-toko/fogmesh
 
 ## Problem
 - Every winter, dense fog on North Indian highways and smog in the cities make ordinary drives dangerous.
