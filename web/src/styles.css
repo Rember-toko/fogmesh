@@ -49,6 +49,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .city-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .city-switch button { border: 0; background: var(--panel); padding: .3rem .75rem; font-size: .82rem; font-weight: 500; color: var(--text-2); }
 .city-switch button.on { background: var(--accent); color: #fff; }
+.demo-link { flex: none; display: inline-flex; align-items: center; gap: .35rem; padding: .32rem .7rem; border: 1px solid var(--border); border-radius: 8px; font-size: .82rem; font-weight: 500; color: var(--text-2); text-decoration: none; white-space: nowrap; }
+.demo-link:hover { background: var(--hover); color: var(--text); }
 
 /* ---------- buttons and controls ---------- */
 .btn, .btn-primary, .btn-outline, .btn-quiet { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: var(--r); padding: .55rem 1rem; font-weight: 600; font-size: .9rem; border: 1px solid transparent; text-decoration: none; white-space: nowrap; }
@@ -344,6 +346,7 @@ details.more label { font-size: .84rem; padding: .35rem 0; }
   .tabs { justify-self: center; }
   .tabs a { padding: .4rem .55rem; font-size: .8rem; }
   .tabs a .icon { display: none; }
+  .demo-link { padding: .32rem .5rem; } .demo-link span { display: none; }
   .plan-panel { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 62%; border-radius: var(--r-lg) var(--r-lg) 0 0; }
   .nav-top, .nav-bottom { left: 10px; right: 10px; width: auto; }
   .offer { left: 10px; right: 10px; width: auto; transform: none; top: auto; bottom: 200px; }
@@ -376,7 +379,7 @@ details.more label { font-size: .84rem; padding: .35rem 0; }
 }
 /* Touch screens: every control at least about 40 px tall, so it can be hit with a thumb while the car is stopped. */
 @media (pointer: coarse) {
-  .tabs a, .city-switch button, .chip, .clip, .btn-sm, select { min-height: 38px; }
+  .tabs a, .demo-link, .city-switch button, .chip, .clip, .btn-sm, select { min-height: 38px; }
   .seg button, .seg-row button { min-height: 40px; }
   .speeds button { min-height: 36px; min-width: 42px; font-size: .86rem; }
   .link { min-height: 36px; padding: .35rem 0; font-size: .86rem; }

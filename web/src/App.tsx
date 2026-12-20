@@ -31,6 +31,9 @@ export default function App() {
               ))}
             </div>
           )}
+          <a className="demo-link" href="https://youtu.be/0TNC6o0jGkg" target="_blank" rel="noopener" aria-label="Watch the demo video on YouTube">
+            <Icon name="play" size={14} /><span>Demo video</span>
+          </a>
         </div>
       </header>
       <Routes>

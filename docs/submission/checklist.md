@@ -17,8 +17,8 @@
 - [ ] Two-presenter call version: [call-script.md](call-script.md) (Varun shares, Salman narrates the intro, Dashcam and results).
 - [ ] Or record with [video-script.md](video-script.md): Salman shots 1, 2, 4; Varun 3, 5–8.
 - [ ] AWS console visible: Lambda, DynamoDB, Amazon Location, Amplify.
-- [ ] Under 3:00; YouTube **Unlisted**; checked in a signed-out private window.
-- [ ] Link added to the README and the writeup.
+- [x] Under 3:00; YouTube **Unlisted**; checked in a signed-out private window.
+- [x] Link added to the README, the writeup and the live site header.
 
 ## Repo
 - [x] Public repo with the MIT licence: https://github.com/Rember-toko/fogmesh
