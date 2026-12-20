@@ -353,4 +353,40 @@ details.more label { font-size: .84rem; padding: .35rem 0; }
   .page-ops .maplibregl-ctrl-top-right { right: 0; }
   .map-tools, .ops-legend { max-width: calc(100% - 28px); }
 }
+/* ---------- phones ---------- */
+/* Installed as an app (viewport-fit=cover), keep the bar and the bottom cards clear of the notch and home indicator. */
+.bar { padding-top: env(safe-area-inset-top); height: calc(var(--bar-h) + env(safe-area-inset-top)); }
+@media (max-width: 760px) {
+  .tabs a { white-space: nowrap; }
+  .plan-panel { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  .nav-bottom { bottom: calc(10px + env(safe-area-inset-bottom)); }
+  /* 16 px stops iOS Safari zooming the page when a field is focused. */
+  .place input, select, input[type="text"], input[type="search"], input[type="number"] { font-size: 16px; }
+  /* Live map and What-if: the city switch gets its own full-width row instead of running off the screen. */
+  .page-ops .bar, .page-scenarios .bar { height: auto; grid-template-columns: auto 1fr; row-gap: .35rem; padding-bottom: .45rem; }
+  .page-ops .bar .tabs, .page-scenarios .bar .tabs { justify-self: end; padding-top: .45rem; }
+  .page-ops .bar-end, .page-scenarios .bar-end { grid-column: 1 / -1; justify-self: stretch; }
+  .page-ops .city-switch, .page-scenarios .city-switch { display: flex; width: 100%; }
+  .page-ops .city-switch button, .page-scenarios .city-switch button { flex: 1; }
+}
+@media (max-width: 400px) {
+  .bar { padding-left: .45rem; padding-right: .45rem; gap: .25rem; }
+  .tabs { gap: 0; }
+  .tabs a { padding: .4rem .45rem; font-size: .78rem; }
+}
+/* Touch screens: every control at least about 40 px tall, so it can be hit with a thumb while the car is stopped. */
+@media (pointer: coarse) {
+  .tabs a, .city-switch button, .chip, .clip, .btn-sm, select { min-height: 38px; }
+  .seg button, .seg-row button { min-height: 40px; }
+  .speeds button { min-height: 36px; min-width: 42px; font-size: .86rem; }
+  .link { min-height: 36px; padding: .35rem 0; font-size: .86rem; }
+  .clear-x { width: 36px; height: 36px; right: 2px; }
+  .place input { padding-right: 2.6rem; }
+  input[type="checkbox"] { width: 22px; height: 22px; }
+  input[type="range"] { min-height: 32px; }
+  .maplibregl-ctrl-group button { width: 40px !important; height: 40px !important; }
+  .alert-mode { min-height: 40px; }
+  details.more > summary, .hz-details > summary { min-height: 36px; display: flex; align-items: center; }
+  details.more input[type="checkbox"] { width: 22px; height: 22px; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
