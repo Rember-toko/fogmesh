@@ -15,7 +15,7 @@
 
 ## Video
 - [ ] Two-presenter call version: [call-script.md](call-script.md) (Varun shares, Salman narrates the intro, Dashcam and results).
-- [ ] Or record with [video-script.md](video-script.md): Salman shots 1, 2, 4; teammate 3 shots 5–6; Varun 3, 7, 8.
+- [ ] Or record with [video-script.md](video-script.md): Salman shots 1, 2, 4; Varun 3, 5–8.
 - [ ] AWS console visible: Lambda, DynamoDB, Amazon Location, Amplify.
 - [ ] Under 3:00; YouTube **Unlisted**; checked in a signed-out private window.
 - [ ] Link added to the README and the writeup.
@@ -24,7 +24,7 @@
 - [x] Public repo with the MIT licence: https://github.com/Rember-toko/fogmesh
 - [x] README names the AI tools used and credits third-party data and code; full list in CREDITS.md.
 - [x] Benchmarks on data the models never saw: `docs/BENCHMARKS.md`.
-- [ ] Each teammate makes at least one commit from their own GitHub account. Add the third teammate to the README Team table.
+- [ ] Each teammate makes at least one commit from their own GitHub account.
 - [ ] `git grep -n -i "secret\|password\|AKIA"` finds nothing.
 
 ## After submitting
