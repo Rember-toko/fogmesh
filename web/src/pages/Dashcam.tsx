@@ -14,6 +14,8 @@ import { VisibilityMeter, VisReading } from "../vision/visibility";
 import type { Det, WorkerOut } from "../vision/types";
 
 interface Clip { id: string; name: string; src: string; credit: string; lat?: number; lng?: number }
+const TOUCH = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+
 const CLIPS: Clip[] = [
   { id: "fog", name: "Motorway in fog", src: "/samples/motorway-fog.mp4", credit: "“Transmission Gully Motorway driving in fog” by Panamitsu, Wikimedia Commons, CC BY-SA 4.0" },
   { id: "city", name: "City traffic", src: "/samples/city-dashcam.mp4", credit: "“Dashcam Recording (urban)” by Fernost, Wikimedia Commons, CC0" },
@@ -258,8 +260,8 @@ export default function Dashcam() {
           {!src && (
             <label className="drop">
               <Icon name="upload" size={30} />
-              <b>Drop a driving video here</b>
-              <span>or click to choose a file (MP4, WebM, MOV). It stays on this device.</span>
+              <b>{TOUCH ? "Choose a driving video" : "Drop a driving video here"}</b>
+              <span>{TOUCH ? "Tap to pick one from your phone (MP4, WebM, MOV)." : "or click to choose a file (MP4, WebM, MOV)."} It stays on this device.</span>
               <input type="file" accept="video/*" onChange={(e) => pickFile(e.target.files?.[0])} />
             </label>
           )}
