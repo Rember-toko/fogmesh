@@ -134,17 +134,7 @@ export class FogMeshStack extends Stack {
       },
     });
     table.grantReadWriteData(apiFn);
-    // Plain-language advisory: Claude Haiku on Amazon Bedrock through the India-only inference profile.
-    const advisoryProfile = "in.anthropic.claude-haiku-5-5";
-    apiFn.addEnvironment("ADVISORY_MODEL_ID", advisoryProfile);
     apiFn.addEnvironment("API_GZIP", "on");
-    apiFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ["bedrock:InvokeModel"],
-      resources: [
-        `arn:aws:bedrock:${Aws.REGION}:${Aws.ACCOUNT_ID}:inference-profile/${advisoryProfile}`,
-        "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*",
-      ],
-    }));
     // Navigation: live routes (traffic, turn-by-turn) and place search from Amazon Location Service (Routes v2, Places v2).
     apiFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ["geo-routes:CalculateRoutes", "geo-places:SearchText", "geo-places:ReverseGeocode"],

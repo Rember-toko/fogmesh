@@ -21,7 +21,6 @@ flowchart LR
   API <--> DDB
   EB[Amazon EventBridge Scheduler, 30 min] --> FEEDS[Lambda: feeds] --> DDB
   API -- start --> SFN[AWS Step Functions Map] --> WORK[Lambda: scenario worker] --> S3[(Amazon S3 results)]
-  API -. advisory .-> BR[Amazon Bedrock]
   LOC -. map tiles .-> NAV
 ```
 
@@ -90,7 +89,6 @@ no indexes.
 | Road hazard | `ROAD` | `t#cell#kind#source` | `kind`, `lat`/`lng` (3 decimals), `confidence` | 6 h |
 | Scenario run | `SCEN` | scenario id | `status`, `params`, `runs`, `executionArn` | 14 days |
 | Optimiser state / changes | `OPT`, `OPTCHG` | `last#profile`, `t#profile` | last recommended route, change log | – / 6 h |
-| Advisory cache | `ADV` | situation key | `text`, `model` | 10 min |
 
 **Fusion** (`backend/src/model.ts`): per cell and source, `S = Σ wᵢ·vᵢ·e^(−Δt/τ)` and `W = Σ wᵢ·e^(−Δt/τ)`; visibility
 index = `S/W`, confidence = `1 − e^(−W/1.5)`, τ = 20 min for fog. A tap weighs 1.0; a camera reading 0.3 by day and 0.1
@@ -111,7 +109,6 @@ The API is described in [`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.1
 | Amazon EventBridge Scheduler | Weather and air-quality feed every 30 min |
 | AWS Step Functions (Map) | Fans scenario runs out over seeds × fleet sizes |
 | Amazon S3 | Scenario results and the web build (private) |
-| Amazon Bedrock | Optional two-sentence advisory; falls back to a labelled rule-based text when unavailable |
 | AWS Budgets | $40/month budget with alerts |
 
 ## Efficiency

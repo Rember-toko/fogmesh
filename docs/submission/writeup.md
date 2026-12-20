@@ -78,7 +78,6 @@ Everything runs serverless in `ap-south-1` (Mumbai), deployed with one AWS CDK s
 | Absorb bursts of reports | **Amazon SQS** + DLQ |
 | Weather and air-quality feed every 30 min | **Amazon EventBridge Scheduler** |
 | Parallel what-if simulations | **AWS Step Functions** (Map) + **Amazon S3** |
-| Optional plain-language advisory | **Amazon Bedrock** (falls back to a labelled rule-based text; model access was still restricted on our new account) |
 | Cost guard | **AWS Budgets** ($40/month) |
 
 ## Honesty and privacy
@@ -95,7 +94,7 @@ Everything runs serverless in `ap-south-1` (Mumbai), deployed with one AWS CDK s
 
 ## AI tools used
 - AI coding assistants (Claude Code and OpenAI Codex CLI) were used during development. We reviewed and ran everything.
-- In the product, the only generative-model call is the optional Amazon Bedrock advisory.
+- The product makes no generative-model calls. Route reasons and advisories are fixed-wording rules over computed numbers, so they can't invent a hazard.
 
 ## Third-party data and code
 - **Data:** Open-Meteo (CC BY 4.0), Amazon Location Service, OpenStreetMap (ODbL), Wikimedia Commons clips (CC0, CC BY

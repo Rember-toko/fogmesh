@@ -316,7 +316,7 @@ const routes: [string, RegExp, Handler][] = [
       note: "Heuristic: forecast visibility, fog-formation ingredients (dew-point spread, humidity, wind, night), live crowd reports and road hazards. Not a validated model." }, 5);
   }],
 
-  // ---------- plain-language advisory (Amazon Bedrock, rule-based fallback) ----------
+  // ---------- plain-language advisory (rule-based, from the optimiser's numbers) ----------
   ["GET", /^\/api\/advisory$/, async (e) => {
     const q = e.queryStringParameters ?? {};
     const profile = (q.profile === "health" ? "health" : "safety") as Profile;
@@ -324,7 +324,6 @@ const routes: [string, RegExp, Handler][] = [
     const trip = tripOf(reg.id, q.trip);
     const { o } = await optimiseTrip({}, reg.id, trip.id, profile);
     const a = await advise(reg, trip, profile, o);
-    if (a.source === "bedrock") metrics.addMetric("AdvisoryBedrock", MetricUnit.Count, 1);
     return json(200, a, 60);
   }],
 

@@ -15,7 +15,7 @@ deploy. That file is git-ignored because it contains the account number.
 | Ingest | Amazon SQS `ObservationsQueue` + DLQ |
 | Schedules | Amazon EventBridge Scheduler: weather and air-quality feed every 30 min |
 | Scenarios | AWS Step Functions (Map, concurrency 3), results in Amazon S3 (14-day lifecycle) |
-| Advisory | Amazon Bedrock Converse (`in.anthropic.claude-haiku-5-5`). Not yet enabled on the account, so the app shows a labelled rule-based summary |
+| Advisory | Rule-based text built from the optimiser's numbers, in the api Lambda (no model call, no cost) |
 | Cost guard | AWS Budgets $40/month with alerts; API Gateway throttling 50 rps, burst 100 |
 
 ## Deploy and verify
@@ -47,3 +47,5 @@ Tear down: `cd infra && npx cdk destroy FogMesh` (every data resource uses `Remo
 | 19 Dec | Report latency | On an idle queue, the SQS event source took about 20 s to hand reports to the fuse Lambda (batch size 25 requires a batching window). Now batch size 10 with no window: 66–328 ms to DynamoDB, 0.2–0.5 s to the map |
 | 19 Dec | Pothole model v2 | Retrained on MakeML + MWPD (3,329 images): mAP50 0.49 → 0.71 on unseen multi-weather images |
 | 19 Dec | Dashcam | Frame-by-frame analysis of any driving video, with voice, notification or silent alerts; the visibility meter is calibrated on DAWN |
+| 20 Dec | Advisory | Bedrock removed (it is paid on this account); the advisory is now rule-based only |
+| 20 Dec | Places | `SearchText` without a position returned 500; it now biases to the centre of India and filters to India |

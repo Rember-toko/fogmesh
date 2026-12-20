@@ -150,7 +150,8 @@ async function calculate(from: LngLat, to: LngLat): Promise<RawRoute[]> {
 export async function searchPlaces(q: string, near: LngLat | null) {
   const res: any = await places().send(new SearchTextCommand({
     QueryText: q, MaxResults: 6, Language: "en",
-    ...(near ? { BiasPosition: near } : { Filter: { IncludeCountries: ["IND"] } }),
+    // SearchText needs a bias point; without the driver's position, bias to the middle of India and keep results in India.
+    BiasPosition: near ?? [78.96, 22.59], ...(near ? {} : { Filter: { IncludeCountries: ["IND"] } }),
   } as any));
   return (res.ResultItems ?? []).filter((p: any) => p.Position).map((p: any) => ({
     id: p.PlaceId as string, title: p.Title as string, address: (p.Address?.Label as string | undefined)?.replace(`${p.Title}, `, "") ?? "",

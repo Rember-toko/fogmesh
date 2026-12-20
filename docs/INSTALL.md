@@ -60,8 +60,6 @@ npm run deploy        # tests -> web build -> cdk deploy (ap-south-1) -> Amplify
   - An S3 bucket and Amazon Location API keys.
   - A $40/month budget with alerts.
 - **Cost.** Idle cost is close to zero: everything is on-demand.
-- **Bedrock.** Optional. Enable model access for Claude Haiku in the Bedrock console to get AI-written advisories.
-  Without it, a labelled rule-based summary is shown.
 - **Remove everything.** `cd infra && npx cdk destroy`.
 
 ## ML (optional)

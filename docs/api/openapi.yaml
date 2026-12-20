@@ -175,8 +175,8 @@ paths:
   /api/advisory:
     get:
       tags: [Hazard map]
-      summary: Two-sentence plain-language advisory (Amazon Bedrock, or a labelled rule-based summary)
-      responses: { "200": { description: Advisory text and the model that wrote it } }
+      summary: Two-sentence plain-language advisory (rule-based, from the optimiser's numbers)
+      responses: { "200": { description: Advisory text and the facts it was built from } }
 
   /api/scenarios:
     get: { tags: [Scenarios], summary: List recent runs, responses: { "200": { description: Runs } } }

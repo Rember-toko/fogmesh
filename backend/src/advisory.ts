@@ -1,21 +1,13 @@
 // Plain-language driver advisory for one trip.
-// Amazon Bedrock (Claude Haiku, India inference profile, data stays in India) turns the optimiser's numbers into two
-// short sentences. It is given only computed facts and told not to add any; if Bedrock is unavailable (no access,
-// throttled, or local mode), a rule-based sentence is returned and labelled as such.
-import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
+// Fixed-wording rules turn the optimiser's computed numbers into two or three short sentences. Every number in the
+// text comes from the optimiser, so nothing can be invented, the cost is zero, and the same situation always gives the
+// same wording.
 import type { Optimisation, RouteMetrics } from "./optimiser.js";
 import type { RegionDef, TripDef, Profile } from "./corridor.js";
-import * as store from "./store.js";
-
-const MODEL_ID = process.env.ADVISORY_MODEL_ID ?? "in.anthropic.claude-haiku-5-5";
-const ENABLED = process.env.ADVISORY_BEDROCK !== "off";
-const bedrock = new BedrockRuntimeClient({});
-let bedrockDownUntil = 0; // after a failure (e.g. no model access yet) skip Bedrock for 5 min instead of waiting on every call
 
 export interface Advisory {
   text: string;
-  source: "bedrock" | "rules";
-  model?: string;
+  source: "rules";
   routeId: string;
   generatedAt: number;
   facts: Record<string, unknown>;
@@ -39,7 +31,7 @@ function facts(region: RegionDef, trip: TripDef, profile: Profile, o: Optimisati
   };
 }
 
-/** Rule-based advisory, used when Bedrock is not available. Same facts, fixed wording. */
+/** Rule-based advisory: computed facts, fixed wording. */
 function rules(f: ReturnType<typeof facts>): string {
   const rec = f.recommended;
   const fog = rec.kmLowVisibility >= 1 ? `Expect about ${rec.kmLowVisibility} km of low visibility${rec.worstStretch ? `, worst at ${rec.worstStretch}` : ""}; slow down and use low beams.`
@@ -57,29 +49,5 @@ function rules(f: ReturnType<typeof facts>): string {
 
 export async function advise(region: RegionDef, trip: TripDef, profile: Profile, o: Optimisation): Promise<Advisory> {
   const f = facts(region, trip, profile, o);
-  const base = { routeId: o.bestNow, generatedAt: Date.now(), facts: f };
-  // Same situation within 10 minutes -> same text (keeps Bedrock calls, and cost, tiny).
-  const key = `${region.id}:${trip.id}:${profile}:${o.bestNow}:${Math.round(o.now[0].riskKm)}:${Math.round(o.now[0].lowVisKm)}:${o.bestDeparture.departInH}:${Math.round((o.now[0].peakPm25 ?? 0) / 30)}`;
-  const cached = await store.getAdvisory(key).catch(() => null);
-  if (cached) return { ...base, ...cached };
-  if (ENABLED && Date.now() > bedrockDownUntil) {
-    try {
-      const res = await bedrock.send(new ConverseCommand({
-        modelId: MODEL_ID,
-        system: [{ text: "You write driving advisories for a fog and smog warning app in India. Use ONLY the facts given. Never invent numbers, places or hazards. Two short sentences, plain English a tired driver can follow at a glance, no greeting, no markdown. Say which route to take and why, and one concrete action (speed, lights, windows, or when to leave)." }],
-        messages: [{ role: "user", content: [{ text: JSON.stringify(f) }] }],
-        inferenceConfig: { maxTokens: 120, temperature: 0.2 },
-      }), { abortSignal: AbortSignal.timeout(6000) });
-      const text = res.output?.message?.content?.map((c) => ("text" in c ? c.text : "")).join("").trim();
-      if (text) {
-        const a = { text, source: "bedrock" as const, model: MODEL_ID };
-        await store.putAdvisory(key, a).catch(() => {});
-        return { ...base, ...a };
-      }
-    } catch (e) {
-      bedrockDownUntil = Date.now() + 5 * 60_000;
-      console.warn("bedrock advisory unavailable, using rules:", (e as Error).name, (e as Error).message?.slice(0, 120));
-    }
-  }
-  return { ...base, text: rules(f), source: "rules" };
+  return { routeId: o.bestNow, generatedAt: Date.now(), facts: f, text: rules(f), source: "rules" };
 }

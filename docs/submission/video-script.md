@@ -37,7 +37,7 @@ If the third teammate can't record, Varun reads shots 5–6.
    - DynamoDB → Tables → `FogMesh` → **Explore table items** (`CELL#live` items)
    - Amazon Location → **Routes** (or the API keys page)
    - Amplify → `fogmesh` → `main` → deployment history
-   - Do **not** open CloudWatch or Bedrock: the account can't use them yet, and the error page would show.
+   - Do **not** open CloudWatch: the account can't use it yet, and the error page would show.
 
 **Before each take:** Live map → **Reset**, so the map has no old simulated fog.
 
